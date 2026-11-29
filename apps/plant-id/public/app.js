@@ -156,6 +156,18 @@ function appendVarietyClues(section,clues){
  section.append(panel);
 }
 function renderAnswer(answer,description,{threadId,turnId}={}){const section=el('article',undefined,'result saved-result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);appendVarietyClues(section,answer.varietyClues);
+ if(answer.archiveClues?.length){
+  const panel=el('details',undefined,'observations');
+  panel.append(el('summary','植藏分类线索'),el('p','以下学名来自植藏分类索引，并已在公开名录核对。请结合本轮照片判断。','muted'));
+  const list=el('ul');
+  for(const taxon of answer.archiveClues){
+   const item=el('li');
+   const link=el('a',taxon.name+' · '+taxon.sourceName);
+   link.href=taxon.source;link.target='_blank';link.rel='noopener noreferrer';
+   item.append(link);list.append(item);
+  }
+  panel.append(list);section.append(panel);
+ }
  const checkStatus={'checked':'已用新增资料复核本轮照片。','first-result':'复核暂未完成，已保留首次识别结果。','no-new-evidence':'本轮使用基础识别，当前候选暂无新增比对资料。'}[answer.refinement];
  if(checkStatus)section.append(el('p',checkStatus,'muted'));
  if(threadId&&turnId){

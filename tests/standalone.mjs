@@ -71,3 +71,87 @@ test('snapshot import preserves original owners and revisions, validates photos 
   await assert.rejects(importSnapshot({sql:db.sql,bucket,directory:dir}),/拒绝覆盖/);
  }finally{db.close();await fs.rm(root,{recursive:true,force:true})}
 });
+
+test('plant identification reads live validated taxonomy across the private socket',async()=>{
+ const {recognitionServer}=await import('../standalone/recognition-sharing.mjs');
+ const {prepareWorldFlora}=await import('../apps/plant-id/knowledge/prepare-world-flora.mjs');
+ await prepareWorldFlora();
+ const {createPlantId}=await import('../apps/plant-id/server.mjs');
+ const directory=await fs.mkdtemp(path.join(os.tmpdir(),'leaf-recognition-'));
+ const archive=createApp({dataDirectory:path.join(directory,'archive'),origin});
+ const socket=path.join(directory,'lookup.sock');
+ const listener=recognitionServer(archive.recognitionLookup);
+ await new Promise((resolve,reject)=>{listener.once('error',reject);listener.listen(socket,resolve)});
+ const calls=[];
+ const plantId=createPlantId({dataDirectory:path.join(directory,'identify'),origin,archiveSocket:socket,
+  env:{PLANT_ID_API_KEY:'test-key'},referenceFetch:async()=>Response.json({results:[]}),
+  fetchImpl:async(url,{body})=>{
+   const {messages}=JSON.parse(body);
+   const prompt=messages[0].content;
+   calls.push(prompt);
+   const refined=prompt.includes('本轮为同一照片的复核');
+   return Response.json({choices:[{message:{content:JSON.stringify({
+    summary:refined?'月季':'蔷薇属',
+    resolution:{rank:refined?'species':'genus',reason:'对照叶片和花'},
+    observations:{visible:['复叶和重瓣花'],described:[],uncertain:[]},
+    candidates:[{name:refined?'月季':'蔷薇属',scientificName:refined?'Rosa chinensis':'Rosa',rank:refined?'种':'属',probability:80,evidence:['可见的花与叶形'],distinguish:[]}],
+    otherProbability:20,followUp:[],
+   })}}]});
+  },
+ });
+ try{
+  await setAccount(archive.database.sql,{username:'collector',password,owner:'collector'});
+  const {cookie}=await signIn(archive,'collector');
+  const register=await plantId.fetch(req('/plant-id/api/register',{method:'POST',body:{username:'identifier',password}}));
+  assert.equal(register.status,200);
+  const session=register.headers.getSetCookie()[0].split(';')[0];
+  const identify=async({name='',refine=false}={})=>{
+   const form=new FormData();
+   form.set('consent','yes');
+   if(name)form.set('plantName',name);
+   if(refine)form.set('refine','yes');
+   form.append('images',new Blob([Uint8Array.of(137,80,78,71,13,10,26,10,1)],{type:'image/png'}),'leaf.png');
+   const response=await plantId.fetch(new Request(origin+'/plant-id/api/identify',{method:'POST',headers:{Origin:origin,Cookie:session},body:form}));
+   assert.equal(response.status,200);
+   return response.json();
+  };
+  assert.equal((await identify({name:'Rosa chinensis'})).answer.archiveClues,undefined);
+  const newArchivePlant={name:'仅档案可见的标题',number:'TEST-1',latin:'Rosa chinensis',genus:'Rosa',species:'月季',
+   notes:'仅档案可见的备注',location:'仅档案可见的地址',description:'仅档案可见的描述',price:'100'};
+  const save=await archive.fetch(req('/api/plants',{method:'POST',cookie,body:newArchivePlant}));
+  assert.equal(save.status,201);
+  let plant=await save.json();
+  const named=await identify({name:'月季'});
+  assert.equal(named.answer.archiveClues[0].name,'Rosa chinensis');
+  assert.match(calls.at(-1),/植藏分类索引中匹配的候选学名：Rosa chinensis/);
+  assert.doesNotMatch(calls.at(-1),/仅档案可见|collector|TEST-1/);
+  const before=calls.length;
+  const photo=await identify({refine:true});
+  assert.equal(calls.length,before+2);
+  assert.equal(photo.answer.resolution.rank,'species');
+  assert.equal(photo.answer.archiveClues[0].name,'Rosa chinensis');
+  const history=await plantId.fetch(req('/plant-id/api/threads/'+photo.threadId,{cookie:session}));
+  assert.equal((await history.json()).turns[0].answer.archiveClues,undefined);
+  const route='/api/plants/'+plant.id;
+  const update=await archive.fetch(req(route,{method:'PUT',cookie,body:{...plant,latin:'Rosa multiflora',species:'野蔷薇'},
+   headers:{'If-Match':'"'+plant._revision+'"'}}));
+  assert.equal(update.status,200);
+  plant=await update.json();
+  assert.deepEqual((await identify()).answer.archiveClues.map(taxon=>taxon.name),['Rosa multiflora']);
+  assert.equal((await archive.fetch(req('/lookup?name=Rosa',{cookie}))).status,404);
+  assert.equal((await archive.fetch(req(route,{method:'DELETE',cookie,headers:{'If-Match':'"'+plant._revision+'"'}}))).status,200);
+  assert.equal((await identify()).answer.archiveClues,undefined);
+  const next=await archive.fetch(req('/api/plants',{method:'POST',cookie,body:{...newArchivePlant,latin:'Rosa multiflora'}}));
+  assert.equal(next.status,201);
+  const deleted=await archive.fetch(req('/account/delete',{method:'POST',cookie,
+   body:new URLSearchParams({username:'collector',password,confirmation:'确认注销'}).toString(),
+   headers:{'Content-Type':'application/x-www-form-urlencoded'}}));
+  assert.equal(deleted.status,303);
+  assert.equal((await identify()).answer.archiveClues,undefined);
+  await new Promise(resolve=>listener.close(resolve));
+  assert.equal((await identify()).answer.archiveClues,undefined);
+ }finally{
+  if(listener.listening)await new Promise(resolve=>listener.close(resolve));
+  plantId.close();archive.close();await fs.rm(directory,{recursive:true,force:true});
+ }
+});

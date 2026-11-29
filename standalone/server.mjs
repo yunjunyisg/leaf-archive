@@ -17,6 +17,7 @@ import path from 'node:path';
 import worker from '../dist/server/index.js';
 import {openDatabase,diskBucket} from './storage.mjs';
 import {createLocalAuth} from './local-auth.mjs';
+import {recognitionLookup,recognitionServer,recognitionSocket} from './recognition-sharing.mjs';
 const launcher=readFileSync(new URL('./launcher-page.html',import.meta.url),'utf8');
 const presentation=readFileSync(new URL('./ui.css',import.meta.url),'utf8');
 export function createApp({dataDirectory,origin,env={}}){
@@ -24,7 +25,7 @@ export function createApp({dataDirectory,origin,env={}}){
  const database=openDatabase(dataDirectory),BUCKET=diskBucket(path.join(dataDirectory,'objects'),{sql:database.sql}),login=createLocalAuth(database.sql);
  // Ignore caller-supplied identity and runtime TRUST_SITES_IDENTITY, including forwarded headers.
  const bindings={...env,DB:database.DB,BUCKET,TRUST_SITES_IDENTITY:'false'};
- const app={database,BUCKET,origin:site.origin,async fetch(request,ip){
+ const app={database,BUCKET,origin:site.origin,recognitionLookup:recognitionLookup(database.sql),async fetch(request,ip){
   const headers=new Headers(request.headers);headers.delete('oai-authenticated-user-id');headers.delete('oai-authenticated-user-email');
   const url=new URL(request.url);if(url.origin!==site.origin)return new Response('Invalid site origin',{status:400});
   request=new Request(request,{headers});
@@ -107,5 +108,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  await cleanupDeletedObjects(app.database.sql,app.BUCKET);
  const cleanupTimer=setInterval(()=>cleanupDeletedObjects(app.database.sql,app.BUCKET).catch(()=>{}),30000);cleanupTimer.unref();
  const server=httpServer(app),port=Number(process.env.PORT||3100);server.listen(port,'127.0.0.1',()=>console.log('Leaf Archive listening on 127.0.0.1:'+port));
- for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{clearInterval(cleanupTimer);server.close(()=>{app.close();process.exit(0)});setTimeout(()=>process.exit(1),10000).unref()});
+ const catalog=process.platform==='linux'?recognitionServer(app.recognitionLookup):null;
+ catalog?.on('error',error=>console.error('识植助手分类检索接口未能启动：'+error.code));
+ catalog?.listen(recognitionSocket);
+ for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>{clearInterval(cleanupTimer);catalog?.close();server.close(()=>{app.close();process.exit(0)});setTimeout(()=>process.exit(1),10000).unref()});
 }

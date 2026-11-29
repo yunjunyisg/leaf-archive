@@ -1,0 +1,42 @@
+name: 发布植藏与识植助手分类同步
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm test --prefix apps/plant-id
+      - name: 打包并发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./apps/plant-id/package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="archive-identification-v$version"
+          work=$(mktemp -d)
+          mkdir "$work/payload" "$work/release"
+          node scripts/package-runtime-update.mjs "$work/payload/leaf-archive.tar.gz" --with-core --reuse-boundaries
+          node scripts/package-plant-id.mjs "$work/payload/plant-id.tar.gz"
+          for archive in "$work/payload/"*.tar.gz; do
+            folder=$(mktemp -d)
+            tar -xzf "$archive" -C "$folder"
+            (cd "$folder" && sha256sum --quiet --check SHA256SUMS)
+          done
+          (cd "$work/payload" && sha256sum -- *.tar.gz > SHA256SUMS)
+          tar -czf "$work/release/$tag.tar.gz" -C "$work/payload" .
+          (cd "$work/release" && sha256sum -- "$tag.tar.gz" > SHA256SUMS)
+          gh release create "$tag" "$work/release/"* --target "$GITHUB_SHA" \
+            --prerelease --title "植藏分类同步与识植助手 $version" \
+            --notes "同服务器实时查询已保存的分类信息。联合更新包内含两个独立安装包，复用植藏已安装的全球地图边界。"
