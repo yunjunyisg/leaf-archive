@@ -23,7 +23,11 @@ async function api(query='',options){
 }
 function itemCard(item){
  const row=el('article',undefined,'material-entry');
- row.append(el('h3',item.title),el('p',item.taxon,'muted'));
+ row.append(el('h3',item.title));
+ const names=[['中文正式名',item.chineseName],['别名',item.aliases?.join('、')],['拉丁／英文名',item.latinName]];
+ if(names.some(([,name])=>name)){
+  for(const [label,name] of names)if(name)row.append(el('p',label+'：'+name,'muted'));
+ }else row.append(el('p',item.taxon,'muted'));
  if(item.note)row.append(el('p',item.note));
  if(item.image){const image=el('img');image.src=item.file;image.alt=item.title;image.loading='lazy';row.append(image)}
  const controls=el('div',undefined,'variety-links');
@@ -66,6 +70,11 @@ next.onclick=()=>load(offset+pageSize);
 form.onsubmit=async event=>{
  event.preventDefault();
  const data=new FormData(form);
+ if(!['chineseName','aliases','latinName'].some(name=>data.get(name).trim())){
+  status.textContent='请至少填写一种植物名称。';
+  form.elements.chineseName.focus();
+  return;
+ }
  const file=data.get('attachment');
  if(file?.size>5*1024*1024){status.textContent='单个附件最多 5 MiB。';return}
  if(!file?.size&&!file?.name)data.delete('attachment');

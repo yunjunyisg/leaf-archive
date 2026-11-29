@@ -503,5 +503,28 @@ test('an existing account can be granted library access and its published materi
   assert.equal((await f.request(endpoint+'?id='+id,{method:'DELETE',cookie:reader.cookie})).status,403);
   assert.equal((await f.request(endpoint+'?id='+id,{method:'DELETE',cookie:admin.cookie})).status,200);
   assert.equal((await f.request('api/material-file/'+id,{cookie:reader.cookie})).status,404);
+  const uploadNames=names=>upload(admin.cookie,{taxon:'',title:'名称检索测试',note:'名称匹配资料',...names});
+  assert.equal((await uploadNames({})).status,400);
+  for(const [field,value] of [['chineseName','银杏'],['aliases','公孙树'],['latinName','Ginkgo biloba']]){
+   const created=await uploadNames({[field]:value});
+   assert.equal(created.status,201);
+   const {id}=await created.json();
+   const {items}=await(await f.request('api/materials?'+new URLSearchParams({name:value}),{cookie:reader.cookie})).json();
+   assert.ok(items.some(item=>item.id===id));
+  }
+  const multiple=await uploadNames({chineseName:'银杏',aliases:'公孙树、白果，鸭脚子',latinName:'Ginkgo biloba'});
+  assert.equal(multiple.status,201);
+  const {id:materialId}=await multiple.json();
+  const params=new URLSearchParams([['name','白果'],['name','ginkgo biloba']]);
+  const found=(await(await f.request('api/materials?'+params,{cookie:reader.cookie})).json()).items.filter(item=>item.id===materialId);
+  assert.equal(found.length,1);
+  assert.equal(found[0].chineseName,'银杏');
+  assert.equal(found[0].latinName,'Ginkgo biloba');
+  assert.deepEqual(found[0].aliases,['公孙树','白果','鸭脚子']);
+  const lookup=await f.request('api/identify',{method:'POST',cookie:reader.cookie,body:f.form({plantName:'白果'})});
+  assert.equal(lookup.status,200);
+  assert.match(f.calls.at(-1).body.messages[1].content[0].text,/名称匹配资料/);
+  assert.equal((await f.request(endpoint+'?id='+materialId,{method:'DELETE',cookie:admin.cookie})).status,200);
+  assert.equal(f.app.sql.prepare('SELECT count(*) AS n FROM library_material_names WHERE material_id=?').get(materialId).n,0);
  }finally{await f.close()}
 });

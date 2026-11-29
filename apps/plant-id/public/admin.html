@@ -14,7 +14,12 @@
  <section class="intro"><h1>植物资料库管理</h1><p>已发布的材料会出现在对应植物的识别卡片中，登录用户可以查看。</p></section>
  <section class="workspace">
   <form id="material-form">
-   <label class="field">植物学名或名称<input name="taxon" maxlength="150" placeholder="例如 Drosera ordensis" required></label>
+   <fieldset class="material-names">
+    <legend>植物名称（至少填一项）</legend>
+    <label class="field">中文正式名<input name="chineseName" maxlength="150" placeholder="例如 银杏"></label>
+    <label class="field">别名<input name="aliases" maxlength="600" placeholder="多个别名用顿号或逗号分隔"></label>
+    <label class="field">拉丁／英文名<input name="latinName" maxlength="150" placeholder="例如 Ginkgo biloba"></label>
+   </fieldset>
    <label class="field">资料标题<input name="title" maxlength="150" required></label>
    <label class="field">来源链接<input name="link" type="url" maxlength="2048" placeholder="https://"></label>
    <label class="field">资料正文或摘录<textarea name="note" rows="5" maxlength="6000" placeholder="填写形态特征、区分要点，或摘录链接与附件中的关键信息"></textarea></label>

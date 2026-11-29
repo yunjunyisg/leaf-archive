@@ -206,7 +206,7 @@ curl -fsS --abstract-unix-socket leaf-archive-recognition-v1 \
 runuser -u plant-id -- /usr/bin/node /opt/plant-id/current/deploy/grant-library-admin.mjs 2387538099
 ```
 
-用获授权账号登录后，在账号菜单选择「管理植物资料库」，也可直接访问 [资料库管理](https://gloriouscarnivorousplants.top/plant-id/admin)。为每条资料填写植物学名或名称、标题，再添加正文、链接或一个附件。发布后按植物匹配，登录用户可查看和下载。删除资料会同时移除附件和后续检索结果。
+用获授权账号登录后，在账号菜单选择「管理植物资料库」，也可直接访问 [资料库管理](https://gloriouscarnivorousplants.top/plant-id/admin)。为每条资料填写标题，并填写中文正式名、别名、拉丁／英文名中的至少一项，再添加正文、链接或一个附件。发布后按植物匹配，登录用户可查看和下载。删除资料会同时移除附件和后续检索结果。
 
 - 支持 JPG、PNG、WebP、PDF、DOCX 和 UTF-8 编码的 TXT、MD、CSV、JSON。单个附件最大 5 MiB。
 - UTF-8 文件开头最多 6,000 字符可参与检索。网页、图片、PDF、Word 按原链接或附件提供，供模型引用的内容可以填在「资料正文或摘录」。

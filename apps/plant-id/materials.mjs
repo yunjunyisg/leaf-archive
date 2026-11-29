@@ -10,7 +10,6 @@ const normalize=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowe
 const key=value=>normalize(findKnowledge(value)?.name||value);
 const filePath=id=>'/plant-id/api/material-file/'+id;
 const columns='id,taxon,title,note,link,filename,mime,size,created';
-const expose=({mime,...row})=>({...row,file:row.filename?filePath(row.id):null,image:mime?.startsWith('image/')||false});
 
 export function imageMime(bytes){
  if(bytes.length>3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
@@ -26,7 +25,17 @@ function value(form,name,max){
 }
 
 async function readMaterial(form){
- const taxon=value(form,'taxon',150),title=value(form,'title',150),note=value(form,'note',6000);
+ const chineseName=value(form,'chineseName',150);
+ const latinName=value(form,'latinName',150);
+ const aliases=value(form,'aliases',600).split(/[、，,；;\r\n]+/).map(name=>name.trim()).filter(Boolean);
+ if(aliases.length>12||aliases.some(name=>name.length>150))throw fail('最多填写 12 个别名，每个最多 150 字');
+ const names=[
+  ...(chineseName?[{kind:'chineseName',name:chineseName}]:[]),
+  ...(latinName?[{kind:'latinName',name:latinName}]:[]),
+  ...aliases.map(name=>({kind:'alias',name})),
+ ];
+ const taxon=latinName||chineseName||aliases[0]||value(form,'taxon',150);
+ const title=value(form,'title',150),note=value(form,'note',6000);
  const inputLink=value(form,'link',2048);
  let link='';
  if(inputLink){
@@ -35,7 +44,7 @@ async function readMaterial(form){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw fail('网址需使用 HTTP 或 HTTPS，且不包含登录凭据');
   link=url.href;
  }
- if(!taxon||!title)throw fail('请填写植物学名或名称，以及资料标题');
+ if(!taxon||!title)throw fail('请至少填写一种植物名称，并填写资料标题');
  const files=form.getAll('attachment').filter(file=>typeof file==='string'||file.size||file.name);
  if(files.length>1)throw fail('每条资料可上传一个附件');
  let bytes=null,mime='',filename='',excerpt='';
@@ -60,7 +69,7 @@ async function readMaterial(form){
   }
  }
  if(!note&&!link&&!bytes)throw fail('请填写正文、添加链接或上传附件');
- return {taxon:findKnowledge(taxon)?.name||taxon,title,note,link,filename,mime,bytes,excerpt};
+ return {taxon:findKnowledge(taxon)?.name||taxon,names,title,note,link,filename,mime,bytes,excerpt};
 }
 
 export function createMaterials(sql,now){
@@ -71,18 +80,36 @@ export function createMaterials(sql,now){
   created INTEGER NOT NULL
  );
  CREATE INDEX IF NOT EXISTS library_materials_taxon ON library_materials(taxon_key,created DESC,id DESC);
- CREATE INDEX IF NOT EXISTS library_materials_recent ON library_materials(created DESC,id DESC);`);
+ CREATE INDEX IF NOT EXISTS library_materials_recent ON library_materials(created DESC,id DESC);
+ CREATE TABLE IF NOT EXISTS library_material_names(
+  material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL,
+  PRIMARY KEY(material_id,position)
+ );
+ CREATE INDEX IF NOT EXISTS library_material_names_search ON library_material_names(name_key,material_id);`);
  const admin=sql.prepare('SELECT 1 FROM material_admins WHERE owner=?');
  const recent=sql.prepare(`SELECT ${columns} FROM library_materials ORDER BY created DESC,id DESC LIMIT 31 OFFSET ?`);
- const matched=sql.prepare(`SELECT ${columns},excerpt FROM library_materials WHERE taxon_key=? ORDER BY created DESC,id DESC LIMIT 12`);
+ const matched=sql.prepare(`SELECT ${columns},excerpt FROM library_materials
+  WHERE id IN (SELECT id FROM library_materials WHERE taxon_key=?
+   UNION SELECT material_id FROM library_material_names WHERE name_key=?)
+  ORDER BY created DESC,id DESC LIMIT 12`);
+ const readNames=sql.prepare('SELECT kind,name FROM library_material_names WHERE material_id=? ORDER BY position');
  const stored=sql.prepare('SELECT filename,mime,attachment FROM library_materials WHERE id=? AND size>0');
  const remove=sql.prepare('DELETE FROM library_materials WHERE id=?');
  const insert=sql.prepare('INSERT INTO library_materials VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+ const insertName=sql.prepare('INSERT INTO library_material_names VALUES (?,?,?,?,?)');
  const usage=sql.prepare('SELECT count(*) AS total,coalesce(sum(size),0) AS bytes FROM library_materials');
+ function expose({mime,...row}){
+  const names=readNames.all(row.id);
+  return {...row,chineseName:names.find(name=>name.kind==='chineseName')?.name||'',
+   latinName:names.find(name=>name.kind==='latinName')?.name||'',
+   aliases:names.filter(name=>name.kind==='alias').map(name=>name.name),
+   file:row.filename?filePath(row.id):null,image:mime?.startsWith('image/')||false};
+ }
  function search(names){
   const rows=new Map();
   for(const name of new Set(names.filter(name=>typeof name==='string'&&name.trim()&&name.length<=150).map(key))){
-   for(const row of matched.all(name))rows.set(row.id,row);
+   for(const row of matched.all(name,name))rows.set(row.id,row);
    if(rows.size>=12)break;
   }
   return [...rows.values()].slice(0,12);
@@ -102,6 +129,7 @@ export function createMaterials(sql,now){
     const {total,bytes}=usage.get(),size=item.bytes?.length||0;
     if(total>=2000||bytes+size>200*MiB)throw fail('资料库已达容量上限，请先删除不需要的资料',409);
     insert.run(id,key(item.taxon),item.taxon,item.title,item.note,item.link,item.filename,item.mime,size,item.bytes,item.excerpt,now());
+    item.names.forEach(({kind,name},position)=>insertName.run(id,position,kind,name,key(name)));
     sql.exec('COMMIT');
    }catch(error){sql.exec('ROLLBACK');throw error}
    return id;
