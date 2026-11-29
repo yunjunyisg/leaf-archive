@@ -17,12 +17,12 @@ import {createAskCredentials} from './dsh/credentials.mjs';
 import {askProviderRegistry,publicAskProviders,routeForQuestion,validApiKey} from './dsh/providers.mjs';
 import {knowledgeMcp,plantKnowledge} from './dsh/mcp.mjs';
 import {createArchiveTaxonomy} from './archive-taxonomy.mjs';
+import {createMaterials,imageMime,materialUploadLimit} from './materials.mjs';
 const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
 const fail=(message,status=400,code)=>Object.assign(Error(message),{status,code});
 const turnRound=(previous,stored)=>Number.isSafeInteger(stored)&&stored>previous?stored:previous+1;
 const positive=(value,fallback)=>{const n=Number(value??fallback);if(!Number.isInteger(n)||n<1||n>100000)throw Error('识别限额配置无效');return n};
 async function body(request,limit){const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0,parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw fail('提交内容过大，请减少照片或文字',413)}parts.push(value)}}finally{reader.releaseLock()}return Buffer.concat(parts)}
-function imageMime(bytes){if(bytes.length>3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';if(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';if(bytes.length>12&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')return 'image/webp';return null}
 const filingFooter='<footer class="site-filing"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">蜀ICP备2026066760号</a></footer>';
 export function createPlantId({dataDirectory,origin='https://gloriouscarnivorousplants.top',env=process.env,fetchImpl=fetch,referenceFetch=fetch,now=Date.now,dshAnswer,archiveSocket}={}){
  const site=new URL(origin);if(site.origin!==origin||!['https:','http:'].includes(site.protocol)||site.protocol==='http:'&&!['localhost','127.0.0.1'].includes(site.hostname))throw Error('应用来源必须是 HTTPS 域名');
@@ -55,7 +55,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const askProviders=askProviderRegistry(env);
  const askCredentials=createAskCredentials(sql,dataDirectory);
  const dshAvailable=Boolean(dshAnswer)||existsSync(join(dshDirectory,'node_modules/@deepseek-ai/dsh-sdk-client/package.json'));
- let asking=false;
+ let asking=false,publishing=false;
  const historyLimit=10;
  const savedRounds=sql.prepare("SELECT json_extract(answer,'$.round') AS round FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid");
  const lastTurn=sql.prepare('SELECT id,description,answer FROM turns WHERE thread=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1');
@@ -64,6 +64,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   ORDER BY created DESC,rowid DESC LIMIT 1`);
  const recordId=value=>typeof value==='string'&&/^[a-f0-9-]{36}$/.test(value);
  const observations=createObservations(sql,now);
+ const materials=createMaterials(sql,now);
  function questionRecord(owner,{threadId,turnId=null,candidateIndex}){
   if(!recordId(threadId))throw fail('请先保存一条识别记录，再从记录中提问',400,'ask_record_required');
   if(turnId!==null&&!recordId(turnId))throw fail('识别结果无效',400,'ask_record_required');
@@ -100,16 +101,21 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  function account(request){const raw=request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||!/^[a-f0-9]{64}$/.test(raw))return null;return sql.prepare('SELECT users.id,users.username FROM sessions JOIN users ON users.id=sessions.owner WHERE sessions.token=? AND sessions.expires>?').get(hash(raw),now())||null}
  const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
  const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
+ files.set('admin',['admin.html','text/html; charset=utf-8']);
+ files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
  const publicResources=new Map();
- async function plantGallery(name,rank,signal,timeout=3500){
-  const local=localPhotos(name);
+ async function plantGallery(name,rank,signal,timeout=3500,label=''){
+  const uploaded=materials.matches([name,label]).filter(item=>item.image).slice(0,4).map(item=>({
+   id:item.id,src:item.file,source:item.link||item.file,scientificName:item.taxon,attribution:item.title,
+  }));
+  const local=[...uploaded,...localPhotos(name)].slice(0,4);
   const deadline=AbortSignal.any([signal,AbortSignal.timeout(timeout)]);
   try{
    const result=await references.gallery(name,rank,deadline);
    const pictures=new Map();
    for(const photo of [...local,...result.photos]){
-    const key=/^\d+$/.test(photo.id||'')?photo.id:decodeURIComponent(photo.source);
+    const key=photo.src?.startsWith('/plant-id/api/material-file/')||/^\d+$/.test(photo.id||'')?photo.id:decodeURIComponent(photo.source);
     if(!pictures.has(key))pictures.set(key,photo);
    }
    return {photos:[...pictures.values()].slice(0,4),reading:result.reading,unavailable:false};
@@ -120,7 +126,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    candidateIndex:params.has('candidateIndex')?Number(params.get('candidateIndex')):undefined};
  }
  function uniqueSources(facts){
-  return [...new Map(facts.map(({title,url})=>[url,{title,url}])).values()];
+  return [...new Map(facts.filter(fact=>fact.url).map(({title,url})=>[url,{title,url}])).values()];
  }
  function publicResponse(request,path){
   const [file,type]=files.get(path),html=type.startsWith('text/html');
@@ -143,7 +149,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    resource={content,etag:'"'+hash(content)+'"'};
    publicResources.set(key,resource);
   }
-  const headers={'Content-Type':type,'Cache-Control':'no-cache','ETag':resource.etag,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(html?{Vary:'User-Agent'}:{})};
+  const headers={'Content-Type':type,'Cache-Control':path==='admin'?'private, no-store':'no-cache','ETag':resource.etag,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(html?{Vary:'User-Agent'}:{})};
   const validators=(request.headers.get('If-None-Match')||'').split(',').map(value=>value.trim().replace(/^W\//,''));
   if(validators.includes('*')||validators.includes(resource.etag))return new Response(null,{status:304,headers});
   return new Response(request.method==='HEAD'?null:resource.content,{headers});
@@ -155,6 +161,11 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   const path=url.pathname.slice(base.length);
   if(request.method==='GET'&&['ocr','ocr/','history/'].includes(path)){
    return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':base,'Cache-Control':'no-store'}});
+  }
+  if(path==='admin'){
+   const user=account(request);
+   if(!user)return new Response(null,{status:303,headers:{Location:base,'Cache-Control':'private, no-store'}});
+   if(!materials.isAdmin(user.id))throw fail('此页面仅限识植助手管理员访问',403);
   }
   if((request.method==='GET'||request.method==='HEAD')&&files.has(path))return publicResponse(request,path);
   if(request.method==='GET'&&path==='healthz')return json({status:'ok'});
@@ -171,7 +182,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(!path.startsWith('api/'))return json({error:'页面不存在'},404);
   if(!['GET','POST','DELETE'].includes(request.method))return json({error:'不支持此操作'},405);
   if(request.method!=='GET'&&request.headers.get('Origin')!==origin)return json({error:'请求来源无效'},403);
-  if(path==='api/session'&&request.method==='GET'){const user=account(request);return json({user,configured:Boolean(config.key),model:config.model,provider:config.providerName,dshAvailable,askProviders:publicAskProviders(askProviders),savedAskProviders:user?askCredentials.list(user.id):[],historyLimit,registration:env.PLANT_ID_REGISTRATION!=='false'})}
+  if(path==='api/session'&&request.method==='GET'){const user=account(request);return json({user,isLibraryAdmin:materials.isAdmin(user?.id),configured:Boolean(config.key),model:config.model,provider:config.providerName,dshAvailable,askProviders:publicAskProviders(askProviders),savedAskProviders:user?askCredentials.list(user.id):[],historyLimit,registration:env.PLANT_ID_REGISTRATION!=='false'})}
   if(['api/login','api/register'].includes(path)&&request.method==='POST'){
    limit('auth:'+ip,25,15*60000);if(authJobs>=4)throw fail('登录服务繁忙，请稍后重试',429);
    let input;try{input=JSON.parse((await body(request,8192)).toString())}catch(error){if(error.status)throw error;throw fail('账号格式无效')}
@@ -188,6 +199,45 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    }finally{authJobs--}
   }
   const user=account(request);if(!user)return json({error:'请先登录识植助手，植藏账号不能用于此应用'},401);
+  if(path==='api/admin/materials'){
+   function authorize(){
+    if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
+    if(!materials.isAdmin(user.id))throw fail('需要资料库管理员权限',403);
+   }
+   authorize();
+   if(request.method==='GET'){
+    const offset=Number(url.searchParams.get('offset')||0);
+    if(!Number.isInteger(offset)||offset<0||offset>2000)throw fail('页码无效');
+    return json(materials.list(offset));
+   }
+   limit('admin-materials:'+user.id,30,60000);
+   if(request.method==='POST'){
+    if(publishing)throw fail('资料正在发布，请稍后重试',429);
+    publishing=true;
+    try{
+     const raw=await body(request,materialUploadLimit);
+     let form;
+     try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
+     catch{throw fail('请用资料表单提交内容')}
+     return json({id:await materials.add(form,authorize)},201);
+    }finally{publishing=false}
+   }
+   const id=url.searchParams.get('id');
+   if(!recordId(id))throw fail('资料编号无效');
+   if(!materials.remove(id))throw fail('资料不存在',404);
+   return json({ok:true});
+  }
+  if(path==='api/materials'&&request.method==='GET'){
+   const names=url.searchParams.getAll('name');
+   if(names.length>2||names.some(name=>name.length>150))throw fail('植物名称过长或数量过多');
+   return json({items:materials.matches(names)});
+  }
+  if(path.startsWith('api/material-file/')&&request.method==='GET'){
+   limit('material-file:'+user.id,100,60000);
+   const id=path.slice('api/material-file/'.length);
+   if(!recordId(id))throw fail('附件不存在',404);
+   return materials.file(id)||json({error:'附件不存在'},404);
+  }
   if(path==='api/logout'&&request.method==='POST'){const raw=request.headers.get('Cookie').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=')).slice(cookieName.length+1);sql.prepare('DELETE FROM sessions WHERE token=?').run(hash(raw));return json({ok:true},200,{'Set-Cookie':cookie('')})}
   if(path==='api/threads'&&request.method==='GET'){return json({threads:sql.prepare('SELECT id,title,created,updated FROM threads WHERE owner=? ORDER BY updated DESC,id').all(user.id)})}
   const match=/^api\/threads\/([a-f0-9-]{36})$/.exec(path);
@@ -242,7 +292,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    limit('ask-images:'+user.id,20,60000);
    const {saved,plant,rank,subject}=questionRecord(user.id,selectionFrom(url.searchParams));
    const matched=findKnowledge(plant,rank),name=matched?.name||plant;
-   const gallery=await plantGallery(name,matched?.rank||rank,request.signal,5500);
+   const gallery=await plantGallery(name,matched?.rank||rank,request.signal,5500,subject.label);
    if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
    const threadId=url.searchParams.get('threadId');
    if(!askTurn.get(threadId,user.id,saved.id,saved.id))throw fail('这条识别记录已不存在',404,'ask_record_missing');
@@ -283,7 +333,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const taxonomyName=matched?.name||plant;
     const [fresh,gallery]=await Promise.all([
      plantSources(taxonomyName,request.signal),
-     plantGallery(taxonomyName,matched?.rank||rank,request.signal),
+     plantGallery(taxonomyName,matched?.rank||rank,request.signal,3500,subject.label),
     ]);
     const specific=localFacts(taxonomyName);
     const evidence=[...specific,...fresh.filter(item=>!specific.some(fact=>fact.kind===item.kind))];
@@ -292,6 +342,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      /^(这个的得名由来|这株植物的得名由来)[？?。]?$/.test(question.trim())?'etymology':'';
     const verified=evidence.find(item=>item.kind===focus);
     const mentioned=await reviewPlantNames({name:'',description:question,commonSearch:async()=>[]});
+    const materialNames=[taxonomyName,subject.label,...mentioned.map(hint=>hint.name)];
+    evidence.push(...materials.evidence(materialNames));
     for(const hint of mentioned){
      if(!hint.name||knowledge.length>=5||knowledge.some(item=>item.name===hint.name))continue;
      const [entry]=await plantKnowledge(hint.name);
@@ -309,7 +361,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
     if(!askTurn.get(threadId,user.id,saved.id,saved.id))throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
     if(!verified&&rememberKey&&submittedKey!==undefined&&!request.signal.aborted)askCredentials.save(user.id,route,apiKey);
-    const sources=uniqueSources([...evidence,...knowledge.flatMap(entry=>[
+    const sources=uniqueSources([...evidence,...materials.matches(materialNames).map(item=>({title:item.title,url:item.link||item.file})),...knowledge.flatMap(entry=>[
      {title:entry.name+' · '+entry.sourceName,url:entry.source},
      ...(entry.traits?[{title:entry.traits.sourceName,url:entry.traits.source}]:[]),
     ])]);
@@ -381,9 +433,10 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const deadline=AbortSignal.any([request.signal,AbortSignal.timeout(85000)]);
     const options={config,images,text,plantName:name,nameOnly,signal:deadline,fetchImpl};
     const baseNames=[name,textWithoutLabel,...cachedCandidates.map(candidate=>candidate.scientificName)];
+    const initialMaterials=materials.evidence(baseNames);
     let archiveClues=await archiveTaxonomy(baseNames,deadline);
     let rows=initial,refinement='',answer=await identify({...options,previous,
-     archiveClues,knowledge:[facts,comparisonContext(initial)].filter(Boolean).join('\n\n')});
+     archiveClues,materialEvidence:initialMaterials,knowledge:[facts,comparisonContext(initial)].filter(Boolean).join('\n\n')});
     if(!answer){
      if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
      if(!thread)throw fail('本次识别未生成可用结果，请稍后重试。',502,'identify_invalid_result');
@@ -395,8 +448,10 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     }
     const knownArchiveNames=new Set(archiveClues.map(taxon=>taxon.name));
     let newArchiveSpecies=[];
+    let materialEvidence=initialMaterials;
     if(answer.candidates.length&&!deadline.aborted){
      const candidateNames=answer.candidates.flatMap(candidate=>[candidate.scientificName,candidate.name]);
+     materialEvidence=materials.evidence([...baseNames,...candidateNames]);
      // Query again once photo candidates are available. The bridge reads current archive state.
      archiveClues=await archiveTaxonomy([...candidateNames,...baseNames],deadline);
      newArchiveSpecies=archiveClues.filter(taxon=>taxon.rank==='species'&&!knownArchiveNames.has(taxon.name));
@@ -405,11 +460,13 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      const expanded=comparisonEntries({name,text,candidates:[...cachedCandidates,...answer.candidates]});
      const known=new Set(initial.map(entry=>entry.id));
      const archiveRefinement=answer.resolution?.rank!=='species'&&newArchiveSpecies.length;
-     if(archiveRefinement||expanded.some(entry=>entry.traits&&entry.kind!=='locality'&&!known.has(entry.id))){
+     const newMaterial=materialEvidence.filter(item=>!initialMaterials.some(previous=>previous.title===item.title&&previous.text===item.text));
+     const materialRefinement=answer.resolution?.rank!=='species'&&newMaterial.length;
+     if(archiveRefinement||materialRefinement||expanded.some(entry=>entry.traits&&entry.kind!=='locality'&&!known.has(entry.id))){
       const initialAnswer=answer;
       refinement='checked';
       try{
-       const checked=await identify({...options,previous:initialAnswer,refining:true,archiveClues,
+       const checked=await identify({...options,previous:initialAnswer,refining:true,archiveClues,materialEvidence,
         knowledge:[facts,comparisonContext(expanded)].join('\n\n')});
        if(!checked)refinement='first-result';
        else{
@@ -418,8 +475,9 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
         const topSpecies=findKnowledge(top?.scientificName||'','species')?.name;
         const publishedMatch=expanded.some(entry=>entry.kind==='species'&&entry.taxon===topSpecies&&visibleIds.has(entry.id));
         const archiveMatch=checked.observations.visible.length&&newArchiveSpecies.some(taxon=>taxon.name===topSpecies);
+        const materialMatch=topSpecies&&checked.observations.visible.length&&newMaterial.some(item=>item.taxon===topSpecies);
         const newSpecies=checked.resolution?.rank==='species'&&initialAnswer.resolution?.rank!=='species'&&
-         top?.evidence?.length&&(publishedMatch||archiveMatch);
+         top?.evidence?.length&&(publishedMatch||archiveMatch||materialMatch);
         const newComparisons=expanded.some(entry=>entry.traits&&entry.kind!=='locality'&&visibleIds.has(entry.id));
         if(newSpecies||newComparisons){
          answer=newSpecies?checked:{...initialAnswer,comparisons:checked.comparisons};

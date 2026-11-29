@@ -214,7 +214,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
   const gallery=document.createElement('div');
   gallery.className='ask-gallery';
   for(const photo of images){
-   if(!/^\/plant-id\/(?:photos\/[a-z0-9-]+\.jpg|api\/reference-image\/(?:wm-)?\d+)$/.test(photo.src))continue;
+   if(!/^\/plant-id\/(?:photos\/[a-z0-9-]+\.jpg|api\/reference-image\/(?:wm-)?\d+|api\/material-file\/[a-f0-9-]{36})$/.test(photo.src))continue;
    const figure=document.createElement('figure'),image=document.createElement('img');
    const caption=document.createElement('figcaption'),source=document.createElement('a'),license=document.createElement('a');
    image.src=photo.src;
@@ -222,10 +222,10 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
    image.loading='lazy';
    source.href=photo.source;
    source.textContent=photo.attribution;
-   license.href=photo.licenseUrl;
-   license.textContent=photo.license;
    for(const link of [source,license]){link.target='_blank';link.rel='noopener noreferrer'}
-   caption.append(photo.scientificName+' · ',source,' · ',license,photo.changes?' · '+photo.changes:'');
+   caption.append(photo.scientificName+' · ',source);
+   if(photo.license&&photo.licenseUrl){license.href=photo.licenseUrl;license.textContent=photo.license;caption.append(' · ',license)}
+   if(photo.changes)caption.append(' · '+photo.changes);
    image.addEventListener('error',()=>{image.hidden=true;caption.prepend('图片暂时无法加载。')},{once:true});
    figure.append(image,caption);
    gallery.append(figure);
