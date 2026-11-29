@@ -1,0 +1,91 @@
+[
+  {
+    "genus": "Dionaea",
+    "label": "B52",
+    "aliases": ["B 52", "B-52"],
+    "kind": "cultivar",
+    "taxon": "Dionaea muscipula",
+    "traits": "登记描述记载植株长势强，成熟捕虫夹在描述的条件下可达约 5.7 厘米。需要带尺近照和成熟夹用于比较。",
+    "limits": "夹大也见于其他品种，商品标题和单张无比例照片都只能支持候选。",
+    "sources": [
+      ["登记描述", "https://cpnames.carnivorousplants.org/Cultivars.php?name=Dionaea#collapse11"],
+      ["国内商品用名 · 京东", "https://www.jd.com/brand/12473d52de8c3bef695c6.html"]
+    ]
+  },
+  {
+    "genus": "Dionaea",
+    "label": "Akai Ryu",
+    "aliases": ["Akai Ryū", "Red Dragon", "赤龙", "红龙捕蝇草"],
+    "kind": "cultivar",
+    "taxon": "Dionaea muscipula",
+    "traits": "强光下叶柄和捕虫夹可呈深酒红色。对比夹缘、叶柄和中心新叶的着色，勿只用夹腔颜色。",
+    "limits": "其他红色捕蝇草也可相似，光照会改变显色。",
+    "sources": [
+      ["RHS 品种档案", "https://www.rhs.org.uk/plants/131605/dionaea-muscipula-akai-ry%C5%AB/details"],
+      ["ICPS 登记", "https://cpnames.carnivorousplants.org/Cultivars.php?name=Dionaea#collapse3"]
+    ]
+  },
+  {
+    "genus": "Drosera",
+    "label": "Drosera ordensis",
+    "aliases": ["ordensis", "银匙茅膏菜", "銀匙毛氈苔"],
+    "kind": "species",
+    "taxon": "Drosera ordensis",
+    "traits": "原始检索表记录倒披针形叶柄，近叶片处宽约 2–4 毫米。密生分枝绒毛；捕虫叶片近圆，约 3.5–5 毫米宽。",
+    "limits": "对白色毛被相似的类群需查看叶柄轮廓、捕虫盘大小和花梗。",
+    "sources": [
+      ["原始分类描述", "https://doi.org/10.58828/nuy00212"],
+      ["中文玩家视频 · 栽培观察", "https://www.youtube.com/watch?v=tBR_4lWQE8Y"]
+    ]
+  },
+  {
+    "genus": "Drosera",
+    "label": "Drosera lanata",
+    "aliases": ["lanata"],
+    "kind": "species",
+    "taxon": "Drosera lanata",
+    "traits": "与 D. ordensis 都有密集分枝绒毛；原始比较检索表中本种叶柄线形、较窄（约 1–1.5 毫米），捕虫盘约 2.5–3 毫米宽。",
+    "limits": "无比例尺时优先核对叶柄形状，幼叶尺寸不可直接套用。",
+    "sources": [["原始比较检索表", "https://doi.org/10.58828/nuy00212"]]
+  },
+  {
+    "genus": "Drosera",
+    "label": "Mirama",
+    "aliases": ["Mirama Kimberley", "Mirama Neal"],
+    "kind": "locality",
+    "taxon": "Drosera ordensis",
+    "traits": "公开资料将 Mirama 用作西澳金伯利地区的产地或繁殖来源标识。可核对原标签和育种者、苗圃的来源记录。",
+    "limits": "照片只能帮助比对物种特征，不能证明植株来自该地或某一克隆。",
+    "sources": [
+      ["AIPC 专题资料", "https://curiousplant.com/wp-content/uploads/2017/12/AIPC_Special_Issue_1_The_Petiolaris_Complex.pdf"],
+      ["玩家栽培帖 · 来源用名", "https://terraforums.com/forums/threads/homers-growlist.96282/"],
+      ["苗圃商品来源标签", "https://www.urantiacarnivores.com/store/drosera-ordensis-mirama/"]
+    ]
+  },
+  {
+    "genus": "Monstera",
+    "label": "Thai Constellation",
+    "aliases": ["泰国星座", "泰斑龟背竹", "星点锦龟背竹"],
+    "kind": "cultivar",
+    "taxon": "Monstera deliciosa",
+    "traits": "核对多片叶子上的奶油黄色点斑和云斑，绿区通常仍有较均匀的小斑点。成熟叶形帮助核对物种。",
+    "limits": "斑锦有个体和叶龄变化，来源标签可帮助区别其他斑锦品种。",
+    "sources": [
+      ["美国农业部种质记录", "https://npgsweb.ars-grin.gov/gringlobal/accessiondetail?id=2152928"],
+      ["苗圃商品描述", "https://costafarms.com/products/large-thai-constellation-parent"]
+    ]
+  },
+  {
+    "genus": "Epipremnum",
+    "label": "Marble Queen",
+    "aliases": ["大理石女王", "大理石女王绿萝"],
+    "kind": "cultivar",
+    "taxon": "Epipremnum aureum",
+    "traits": "叶片绿色部分与浅奶油至白色斑纹交错。可与普通黄金葛的黄色斑纹比较。",
+    "limits": "同一茎上多片叶更适合对照，不能凭单片叶确认克隆来源。",
+    "sources": [
+      ["RHS 品种档案", "https://www.rhs.org.uk/plants/95426/epipremnum-aureum-marble-queen/details"],
+      ["天南星科栽培综述", "https://www.aroidsociety.org/gallery/boyce/A%20Review%20of%20Epipremnum%20%28Araceae%29%20in%20cultivation%20-%20%5BAroideana%2027%2C%20199_205%5D%20-%20Boyce%202004.pdf"]
+    ]
+  }
+]

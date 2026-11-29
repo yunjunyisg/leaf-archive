@@ -11,7 +11,7 @@ $('#history-memory').onclick=()=>plantQuestion.openLibrary();
 const resumeLink=$('#resume-identification');
 const pageUrl=new URL(location.href);
 if(!viewingHistory&&pageUrl.hash==='#history-list')location.replace('/plant-id/history');
-function clearPrivate(){plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.user=null;state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#account-dialog').close();$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
+function clearPrivate(){plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.user=null;state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#account-dialog').close();$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
 async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&data.user?.id!==state.user.id)clearPrivate();state.user=data.user;plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);savedResultLimit=data.historyLimit??10;state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;for(const button of document.querySelectorAll('#history-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
@@ -134,7 +134,30 @@ function recordQuestionButton(title,record,className='subtle'){
  button.onclick=()=>plantQuestion.open(record);
  return button;
 }
-function renderAnswer(answer,description,{threadId,turnId}={}){const section=el('article',undefined,'result saved-result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);
+function appendVarietyClues(section,clues){
+ if(!clues?.length)return;
+ const panel=el('section',undefined,'variety-clues');
+ panel.append(el('h3','品种与产地线索'));
+ const types={cultivar:'栽培品种',species:'物种对比',locality:'产地标签'};
+ for(const clue of clues){
+  const block=el('article');
+  block.append(el('strong',clue.label+' · '+(types[clue.kind]||'待核对')));
+  if(clue.visible?.length)block.append(el('p','图中可核对：'+clue.visible.join('、')));
+  else if(clue.labelMatch)block.append(el('p','与填写的名称相符，植株身份仍需核对。'));
+  if(clue.traits)block.append(el('p',clue.traits));
+  if(clue.limits)block.append(el('p',clue.limits,'muted'));
+  if(clue.missing?.length)block.append(el('p','还需核对：'+clue.missing.join('、'),'muted'));
+  const links=el('div',undefined,'variety-links');
+  for(const [label,url] of clue.sources||[]){
+   const a=el('a',label);a.href=url;a.rel='noopener noreferrer';a.target='_blank';links.append(a);
+  }
+  block.append(links);panel.append(block);
+ }
+ section.append(panel);
+}
+function renderAnswer(answer,description,{threadId,turnId}={}){const section=el('article',undefined,'result saved-result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);appendVarietyClues(section,answer.varietyClues);
+ const checkStatus={'checked':'已用新增资料复核本轮照片。','first-result':'复核暂未完成，已保留首次识别结果。','no-new-evidence':'本轮使用基础识别，当前候选暂无新增比对资料。'}[answer.refinement];
+ if(checkStatus)section.append(el('p',checkStatus,'muted'));
  if(threadId&&turnId){
   const actions=el('div',undefined,'result-ask-row');
   actions.append(recordQuestionButton('植物养护助手',{threadId,turnId,label:answer.candidates[0]?.name}));
@@ -217,7 +240,7 @@ function renderModelReply(fallback,nameReview){
  $('#results').append(section);
  return section;
 }
-$('#identify-form').onsubmit=async event=>{event.preventDefault();if(state.busy||state.preparing)return;if(!state.user)return showAuth();if(!state.configured)return notice('识别服务尚未开通，请联系管理员配置视觉模型。');if(!state.photos.length&&!$('#description').value.trim()&&!$('#plantName').value.trim())return notice('请先选择照片，或填写植物的名称或特征。');if(!$('#consent').checked)return notice('请先勾选同意发送本轮照片和描述。');const token=++state.epoch,description=$('#description').value,plantName=$('#plantName').value,form=new FormData();form.set('text',description);form.set('plantName',plantName);form.set('consent','yes');if(state.threadId)form.set('threadId',state.threadId);for(const [i,photo]of state.photos.entries())form.append('images',photo.blob,'plant-'+i+'.jpg');state.controller=new AbortController();setBusy(true);notice('正在查看照片并比较候选，通常需要十几秒，请稍等。');try{const data=await api('identify',{method:'POST',body:form,signal:state.controller.signal});if(token!==state.epoch)return;if(data.fallback){const reply=renderModelReply(data.fallback,data.nameReview);notice(data.fallback.truncated?'回复被截断，可保留最清楚的一张照片再试。':'已显示模型回复，可核对文字或调整照片后再试。');reply.scrollIntoView({block:'start'});return}state.threadId=data.threadId;const result=renderAnswer(data.answer,description,{threadId:data.threadId,turnId:data.turnId});if($('#description').value===description)$('#description').value='';if($('#plantName').value===plantName)$('#plantName').value='';notice('识别已更新。可补拍照片或填写新的特征继续核对。');result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'})}catch(error){if(token===state.epoch)notice(error.name==='AbortError'?'已停止等待。':error.message)}finally{if(token===state.epoch){state.controller=null;setBusy(false)}}};
+$('#identify-form').onsubmit=async event=>{event.preventDefault();if(state.busy||state.preparing)return;if(!state.user)return showAuth();if(!state.configured)return notice('识别服务尚未开通，请联系管理员配置视觉模型。');if(!state.photos.length&&!$('#description').value.trim()&&!$('#plantName').value.trim())return notice('请先选择照片，或填写植物的名称或特征。');if(!$('#consent').checked)return notice('请先勾选同意发送本轮照片和描述。');const token=++state.epoch,description=$('#description').value,plantName=$('#plantName').value,form=new FormData();form.set('text',description);form.set('plantName',plantName);form.set('consent','yes');if($('#refine-cultivar').checked)form.set('refine','yes');if(state.threadId)form.set('threadId',state.threadId);for(const [i,photo]of state.photos.entries())form.append('images',photo.blob,'plant-'+i+'.jpg');state.controller=new AbortController();setBusy(true);notice('正在查看照片并比较候选，通常需要十几秒，请稍等。');try{const data=await api('identify',{method:'POST',body:form,signal:state.controller.signal});if(token!==state.epoch)return;if(data.fallback){const reply=renderModelReply(data.fallback,data.nameReview);notice(data.fallback.truncated?'回复被截断，可保留最清楚的一张照片再试。':'已显示模型回复，可核对文字或调整照片后再试。');reply.scrollIntoView({block:'start'});return}state.threadId=data.threadId;const result=renderAnswer(data.answer,description,{threadId:data.threadId,turnId:data.turnId});if($('#description').value===description)$('#description').value='';if($('#plantName').value===plantName)$('#plantName').value='';notice('识别已更新。可补拍照片或填写新的特征继续核对。');result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'})}catch(error){if(token===state.epoch)notice(error.name==='AbortError'?'已停止等待。':error.message)}finally{if(token===state.epoch){state.controller=null;setBusy(false)}}};
 function resumePage(){loadPage().catch(error=>notice(error.message))}
 window.addEventListener('pagehide',()=>{state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;});
 window.addEventListener('pageshow',event=>{if(event.persisted){setBusy(false);resumePage()}});

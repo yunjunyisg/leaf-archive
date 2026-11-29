@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {identify,recognizeText,modelConfiguration} from './model.mjs';
 import {enrichIdentification,findKnowledge,knowledgeContext,reviewPlantNames} from './knowledge.mjs';
 import {createReferences} from './references.mjs';
+import {comparisonEntries,comparisonContext,attachComparisons} from './cultivar-comparison.mjs';
 import {createObservations,observationSubject} from './observations.mjs';
 import {createPlantSources,localFacts,localPhotos,localPhotoFiles} from './plant-sources.mjs';
 import {createDshAnswer} from './dsh/ask.mjs';
@@ -355,10 +356,43 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const textWithoutLabel=text.trim().replace(/^(?:学名|名称)[：:]\s*/,'').replace(/[？?。]$/,'').trim();
     const nameOnly=!images.length&&!previous&&(Boolean(name.trim()&&!textWithoutLabel)||
      nameReview.some(review=>review.input===textWithoutLabel&&Boolean(textWithoutLabel)));
-    const answer=await identify({config,images,text,plantName:name,nameOnly,previous,knowledge:knowledgeContext(text,previous,nameReview),signal:request.signal,fetchImpl});
+    const facts=knowledgeContext(text,previous,nameReview);
+    const cachedCandidates=[...(previous?.candidates||[]),...nameReview.filter(hint=>hint.name).map(hint=>({scientificName:hint.name}))];
+    const initial=comparisonEntries({name,text,candidates:cachedCandidates});
+    const deadline=AbortSignal.any([request.signal,AbortSignal.timeout(85000)]);
+    const options={config,images,text,plantName:name,nameOnly,signal:deadline,fetchImpl};
+    let rows=initial,refinement='',answer=await identify({...options,previous,
+     knowledge:[facts,comparisonContext(initial)].filter(Boolean).join('\n\n')});
+    if(!answer.fallback&&images.length&&form.get('refine')==='yes'&&!deadline.aborted){
+     const expanded=comparisonEntries({name,text,candidates:[...cachedCandidates,...answer.candidates]});
+     const known=new Set(initial.map(entry=>entry.id));
+     if(expanded.some(entry=>entry.traits&&entry.kind!=='locality'&&!known.has(entry.id))){
+      const initialAnswer=answer;
+      refinement='checked';
+      try{
+       const checked=await identify({...options,previous:initialAnswer,refining:true,
+        knowledge:[facts,comparisonContext(expanded)].join('\n\n')});
+       if(checked.fallback)refinement='first-result';
+       else{
+        const top=checked.candidates[0];
+        const visibleIds=new Set((checked.comparisons||[]).filter(item=>item.visible.length).map(item=>item.id));
+        const topSpecies=findKnowledge(top?.scientificName||'','species')?.name;
+        const newSpecies=checked.resolution?.rank==='species'&&initialAnswer.resolution?.rank!=='species'&&
+         top?.evidence?.length&&expanded.some(entry=>entry.kind==='species'&&entry.taxon===topSpecies&&visibleIds.has(entry.id));
+        const newComparisons=expanded.some(entry=>entry.traits&&entry.kind!=='locality'&&visibleIds.has(entry.id));
+        if(newSpecies||newComparisons){
+         answer=newSpecies?checked:{...initialAnswer,comparisons:checked.comparisons};
+         rows=expanded;
+        }
+       }
+      }catch{refinement='first-result'}
+     }else refinement='no-new-evidence';
+    }
+    if(!answer.fallback)attachComparisons(answer,rows,images.length>0);
     if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
     if(answer.fallback)return json({fallback:answer.fallback,...(nameReview.length?{nameReview}:{})});
     if(nameReview.length)answer.nameReview=nameReview;
+    if(refinement)answer.refinement=refinement;
     const id=thread?.id||randomUUID(),turnId=randomUUID(),created=now();sql.exec('BEGIN IMMEDIATE');try{if(thread){if(!sql.prepare('SELECT id FROM threads WHERE id=? AND owner=?').get(id,user.id))throw fail('记录已删除，未恢复记录',409)}else sql.prepare('INSERT INTO threads VALUES (?,?,?,?,?)').run(id,user.id,text.trim().slice(0,40)||'照片识别',created,created);sql.prepare('INSERT INTO turns VALUES (?,?,?,?,?,?)').run(turnId,id,user.id,text,JSON.stringify(answer),created);sql.prepare('UPDATE threads SET updated=? WHERE id=? AND owner=?').run(created,id,user.id);pruneOwner.run(user.id,historyLimit);removeEmpty.run(user.id);refreshOwnerTitles.run(user.id);sql.exec('COMMIT')}catch(error){sql.exec('ROLLBACK');throw error}
     return json({threadId:id,turnId,answer:enrichIdentification(answer)});
    }finally{active.delete(user.id)}

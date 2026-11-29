@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,rm,readdir} from 'node:fs/promises';import os from 'node:os';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,rm,readdir,readFile} from 'node:fs/promises';import os from 'node:os';
 import {createPlantId,listen} from '../server.mjs';import {modelConfiguration,validateAnswer} from '../model.mjs';
 import {findKnowledge,reviewPlantNames} from '../knowledge.mjs';
 const origin='https://gloriouscarnivorousplants.top',answer={summary:'可能是蒲公英属，需要核对叶片。',observations:{visible:['黄色头状花序'],described:[],uncertain:['叶片未拍清']},candidates:[{name:'蒲公英属',scientificName:'Taraxacum',rank:'属',probability:65,evidence:['黄色花序'],distinguish:['核对叶片和总苞']}],otherProbability:35,followUp:['补拍基生叶与总苞的近照']},image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');
@@ -360,4 +360,64 @@ test('a Commons fallback verifies the exact article and license before proxying 
   assert.match(photo.src,/wm-791$/);
   assert.equal((await f.request('api/reference-image/wm-791',{cookie})).status,200);
  }finally{await f.close()}
+});
+
+test('photo refinement requests one extra comparison only when opted into and a published comparison becomes available',async()=>{
+ const sample=await readFile(new URL('../public/photos/drosera-ordensis-mirama.jpg',import.meta.url));
+ const genus={...answer,summary:'只能先判断为茅膏菜属',resolution:{rank:'genus',reason:'基生莲座和捕虫叶可见。'},
+  candidates:[{...answer.candidates[0],name:'茅膏菜属',scientificName:'Drosera',rank:'属'}]};
+ const species={...answer,summary:'优先考虑银匙茅膏菜',resolution:{rank:'species',reason:'叶柄近叶片处较宽并有密毛。'},
+  candidates:[{...answer.candidates[0],name:'银匙茅膏菜',scientificName:'Drosera ordensis',rank:'种',evidence:['近叶片处叶柄较宽']}],
+  comparisons:[{id:'drosera:drosera ordensis',visible:['叶柄近叶片处较宽'],missing:['需要比例尺']},
+   {id:'invented-cultivar',visible:['不能展示的虚构候选'],missing:[]}]};
+ const calls=[];
+ const f=await fixture({fetchImpl:async(url,options)=>{
+  const request=JSON.parse(options.body);
+  calls.push(request);
+  const refined=request.messages[0].content.includes('本轮为同一照片的复核');
+  return Response.json({choices:[{message:{content:JSON.stringify(refined?species:genus)}}]});
+ }});
+ try{
+  const {cookie}=await f.register();
+  const send=(precise=false,plantName='')=>{
+   const data=new FormData();
+   data.set('consent','yes');
+   if(plantName)data.set('plantName',plantName);
+   if(precise)data.set('refine','yes');
+   data.append('images',new Blob([sample],{type:'image/jpeg'}),'photo.jpg');
+   return f.request('api/identify',{method:'POST',cookie,body:data});
+  };
+  const first=await(await send()).json();
+  assert.equal(first.answer.resolution.rank,'genus');
+  assert.equal(calls.length,1);
+  const next=await(await send(true)).json();
+  assert.equal(calls.length,3);
+  assert.ok(calls[2].messages[0].content.includes('Drosera lanata'));
+  assert.ok(calls[2].messages[0].content.includes('倒披针形'));
+  assert.deepEqual(calls.slice(1).map(request=>request.messages[1].content[1].image_url.url),
+   Array(2).fill('data:image/jpeg;base64,'+sample.toString('base64')));
+  assert.equal(next.answer.resolution.rank,'species');
+  assert.equal(next.answer.refinement,'checked');
+  assert.equal(next.answer.varietyClues.length,1);
+  assert.equal(next.answer.varietyClues[0].sources[0][1],'https://doi.org/10.58828/nuy00212');
+  const withLabel=await(await send(true,'Drosera ordensis Mirama')).json();
+  assert.equal(calls.length,4);
+  assert.equal(withLabel.answer.refinement,'no-new-evidence');
+  const locality=withLabel.answer.varietyClues.find(clue=>clue.kind==='locality');
+  assert.equal(locality.label,'Mirama');
+  assert.deepEqual(locality.visible,[]);
+ }finally{await f.close()}
+});
+
+test('cultivar lookup attaches marketplace clues as labels and never promotes them to image evidence',async()=>{
+ const {comparisonEntries,attachComparisons}=await import('../cultivar-comparison.mjs');
+ const rows=comparisonEntries({name:'B52 捕蝇草'});
+ const b52=rows.find(item=>item.label==='B52');
+ assert.ok(b52.labelMatch);
+ assert.ok(b52.sources.some(([,url])=>url.startsWith('https://www.jd.com')));
+ assert.equal(comparisonEntries({name:'B520'}).some(item=>item.labelMatch),false);
+ const unrelated={comparisons:[{id:b52.id,visible:['红色捕虫夹']}]};
+ assert.deepEqual(attachComparisons(unrelated,rows,false).varietyClues[0].visible,[]);
+ const tropical=comparisonEntries({candidates:[{scientificName:'Monstera deliciosa'}]});
+ assert.ok(tropical.some(item=>item.label==='Thai Constellation'&&!item.labelMatch));
 });

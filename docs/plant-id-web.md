@@ -27,16 +27,16 @@
 
 如果安装 1.0.0 时本机 3110 连接失败并回滚，直接安装当前版本。旧版启动入口比较了两种不同的路径，服务可能直接退出。新版支持通过安装程序使用的 current 符号链接启动。
 
-下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.18/plant-id-web-v1.0.18.tar.gz)，上传到阿里云服务器的 `/root/leaf-migration/`。在服务器管理员终端执行：
+下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.24/plant-id-web-v1.0.24.tar.gz)和[校验文件](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.24/SHA256SUMS)，上传到阿里云服务器的 `/root/leaf-migration/`。在服务器管理员终端执行：
 
 ```bash
 (
 set -e
 cd /root/leaf-migration
-echo "50a677ec93054875249c871bb8a6f7a25fa33417ad8016df613df321df02c266  plant-id-web-v1.0.18.tar.gz" | sha256sum -c -
-gzip -t plant-id-web-v1.0.18.tar.gz
+sha256sum -c SHA256SUMS
+gzip -t plant-id-web-v1.0.24.tar.gz
 PLANT_ID_INSTALL_DIR=$(mktemp -d /root/leaf-migration/plant-id-verified.XXXXXX)
-tar -xzf plant-id-web-v1.0.18.tar.gz -C "$PLANT_ID_INSTALL_DIR"
+tar -xzf plant-id-web-v1.0.24.tar.gz -C "$PLANT_ID_INSTALL_DIR"
 (cd "$PLANT_ID_INSTALL_DIR" && sha256sum -c SHA256SUMS)
 bash "$PLANT_ID_INSTALL_DIR/deploy/install.sh"
 )
@@ -114,6 +114,8 @@ systemctl show plant-id -p MemoryCurrent -p MemoryPeak
 ## 植物识别与识别记录
 
 「植物识别」支持提交照片和文字描述，可把植物标签与整株照一同上传。旧文字识别网址会回到植物识别页，已接入的 OCR 接口仍可调用。
+
+上传照片时可打开「品种精查」。只有首轮候选检索到新增的形态比对资料才复用本轮照片追加一次模型调用。结果会显示参考资料、可见特征及需要补拍的位置。
 
 「识别记录」使用独立页面。选中一条记录后，可以查看结果和提问，也可以点击「补充识别」回到植物识别页继续同一条记录。
 

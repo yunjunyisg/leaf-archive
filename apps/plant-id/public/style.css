@@ -179,3 +179,9 @@ footer{
 .history-item .subtle{padding-inline:6px}
 #resume-identification:not([hidden]){display:inline-block;margin-top:8px}
 .result-ask-row{display:flex;justify-content:flex-start;margin:10px 0}
+
+.variety-clues{background:#f0f5e8;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:12px 0;overflow-wrap:anywhere}
+.variety-clues h3,.variety-clues p{margin:0 0 6px}
+.variety-clues article+article{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.variety-links{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px}
+.variety-links a{text-decoration:underline}
