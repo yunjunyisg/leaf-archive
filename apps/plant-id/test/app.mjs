@@ -12,12 +12,20 @@ test('keeps only ten results per account across sessions; old daily limits never
   const a=await f.register(),b=await f.register('second_user');
   const identify=(user,text,threadId)=>f.request('api/identify',{method:'POST',cookie:user.cookie,body:f.form({text,threadId})});
   const first=await(await identify(a,'最早旧记录')).json(),second=await(await identify(a,'会话旧标题')).json();
+  assert.equal(first.answer.round,1);
+  // A thread stored before round numbering can still be continued.
+  f.app.sql.prepare("UPDATE turns SET answer=json_remove(answer,'$.round') WHERE id=?").run(second.turnId);
   assert.equal((await identify(b,'其他账号结果')).status,200);
-  for(let index=0;index<10;index++)assert.equal((await identify(a,'新结果'+index,second.threadId)).status,200);
+  for(let index=0;index<10;index++){
+   const response=await identify(a,'新结果'+index,second.threadId);
+   assert.equal(response.status,200);
+   assert.equal((await response.json()).answer.round,index+2);
+  }
   assert.equal((await f.request('api/threads/'+first.threadId,{cookie:a.cookie})).status,404);
   const {thread,turns}=await(await f.request('api/threads/'+second.threadId,{cookie:a.cookie})).json();
   assert.equal(thread.title,'新结果0');
   assert.deepEqual(turns.map(turn=>turn.description),Array.from({length:10},(_,i)=>'新结果'+i));
+  assert.deepEqual(turns.map(turn=>turn.answer.round),Array.from({length:10},(_,i)=>i+2));
   assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns WHERE owner=?').get(b.user.id).n,1);
   assert.equal(f.calls.length,13);
  }finally{await f.close()}

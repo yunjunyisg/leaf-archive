@@ -185,3 +185,9 @@ footer{
 .variety-clues article+article{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .variety-links{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px}
 .variety-links a{text-decoration:underline}
+
+.result-fold{margin-top:12px;border:1px solid var(--line);border-radius:14px;background:#fffef9;scroll-margin-top:72px}
+.result-fold>summary{padding:14px 16px;cursor:pointer;font-weight:650}
+.result-fold>summary:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:14px}
+.result-fold[open]>summary{border-bottom:1px solid var(--line)}
+.result-fold>.result{margin:0;border:0;border-radius:0 0 14px 14px}

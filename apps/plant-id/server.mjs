@@ -19,6 +19,7 @@ import {knowledgeMcp,plantKnowledge} from './dsh/mcp.mjs';
 import {createArchiveTaxonomy} from './archive-taxonomy.mjs';
 const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
 const fail=(message,status=400,code)=>Object.assign(Error(message),{status,code});
+const turnRound=(previous,stored)=>Number.isSafeInteger(stored)&&stored>previous?stored:previous+1;
 const positive=(value,fallback)=>{const n=Number(value??fallback);if(!Number.isInteger(n)||n<1||n>100000)throw Error('识别限额配置无效');return n};
 async function body(request,limit){const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0,parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw fail('提交内容过大，请减少照片或文字',413)}parts.push(value)}}finally{reader.releaseLock()}return Buffer.concat(parts)}
 function imageMime(bytes){if(bytes.length>3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';if(bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return 'image/png';if(bytes.length>12&&bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP')return 'image/webp';return null}
@@ -56,6 +57,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const dshAvailable=Boolean(dshAnswer)||existsSync(join(dshDirectory,'node_modules/@deepseek-ai/dsh-sdk-client/package.json'));
  let asking=false;
  const historyLimit=10;
+ const savedRounds=sql.prepare("SELECT json_extract(answer,'$.round') AS round FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid");
  const askTurn=sql.prepare(`SELECT id,answer FROM turns
   WHERE thread=? AND owner=? AND (? IS NULL OR id=?)
   ORDER BY created DESC,rowid DESC LIMIT 1`);
@@ -188,7 +190,21 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(path==='api/logout'&&request.method==='POST'){const raw=request.headers.get('Cookie').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=')).slice(cookieName.length+1);sql.prepare('DELETE FROM sessions WHERE token=?').run(hash(raw));return json({ok:true},200,{'Set-Cookie':cookie('')})}
   if(path==='api/threads'&&request.method==='GET'){return json({threads:sql.prepare('SELECT id,title,created,updated FROM threads WHERE owner=? ORDER BY updated DESC,id').all(user.id)})}
   const match=/^api\/threads\/([a-f0-9-]{36})$/.exec(path);
-  if(match){const thread=sql.prepare('SELECT * FROM threads WHERE id=? AND owner=?').get(match[1],user.id);if(!thread)throw fail('记录不存在',404);if(request.method==='DELETE'){sql.prepare('DELETE FROM threads WHERE id=? AND owner=?').run(thread.id,user.id);return json({ok:true})}if(request.method==='GET')return json({thread,turns:sql.prepare('SELECT id,description,answer,created FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid').all(thread.id,user.id).map(t=>({...t,answer:enrichIdentification(JSON.parse(t.answer))}))})}
+  if(match){
+   const thread=sql.prepare('SELECT * FROM threads WHERE id=? AND owner=?').get(match[1],user.id);
+   if(!thread)throw fail('记录不存在',404);
+   if(request.method==='DELETE'){sql.prepare('DELETE FROM threads WHERE id=? AND owner=?').run(thread.id,user.id);return json({ok:true})}
+   if(request.method==='GET'){
+    let round=0;
+    const turns=sql.prepare('SELECT id,description,answer,created FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid')
+     .all(thread.id,user.id).map(turn=>{
+      const answer=JSON.parse(turn.answer);
+      round=turnRound(round,answer.round);
+      return {...turn,answer:enrichIdentification({...answer,round})};
+     });
+    return json({thread,turns});
+   }
+  }
   if(path==='api/observation-library'&&request.method!=='POST'){
    if(request.method==='DELETE'){
     const id=url.searchParams.get('id');
@@ -408,7 +424,17 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     if(answer.fallback)return json({fallback:answer.fallback,...(nameReview.length?{nameReview}:{})});
     if(nameReview.length)answer.nameReview=nameReview;
     if(refinement)answer.refinement=refinement;
-    const id=thread?.id||randomUUID(),turnId=randomUUID(),created=now();sql.exec('BEGIN IMMEDIATE');try{if(thread){if(!sql.prepare('SELECT id FROM threads WHERE id=? AND owner=?').get(id,user.id))throw fail('记录已删除，未恢复记录',409)}else sql.prepare('INSERT INTO threads VALUES (?,?,?,?,?)').run(id,user.id,text.trim().slice(0,40)||'照片识别',created,created);sql.prepare('INSERT INTO turns VALUES (?,?,?,?,?,?)').run(turnId,id,user.id,text,JSON.stringify(answer),created);sql.prepare('UPDATE threads SET updated=? WHERE id=? AND owner=?').run(created,id,user.id);pruneOwner.run(user.id,historyLimit);removeEmpty.run(user.id);refreshOwnerTitles.run(user.id);sql.exec('COMMIT')}catch(error){sql.exec('ROLLBACK');throw error}
+    const id=thread?.id||randomUUID(),turnId=randomUUID(),created=now();
+    sql.exec('BEGIN IMMEDIATE');
+    try{
+     if(thread){
+      if(!sql.prepare('SELECT id FROM threads WHERE id=? AND owner=?').get(id,user.id))throw fail('记录已删除，未恢复记录',409);
+     }else sql.prepare('INSERT INTO threads VALUES (?,?,?,?,?)').run(id,user.id,text.trim().slice(0,40)||'照片识别',created,created);
+     answer.round=savedRounds.all(id,user.id).reduce((round,turn)=>turnRound(round,turn.round),0)+1;
+     sql.prepare('INSERT INTO turns VALUES (?,?,?,?,?,?)').run(turnId,id,user.id,text,JSON.stringify(answer),created);
+     sql.prepare('UPDATE threads SET updated=? WHERE id=? AND owner=?').run(created,id,user.id);
+     pruneOwner.run(user.id,historyLimit);removeEmpty.run(user.id);refreshOwnerTitles.run(user.id);sql.exec('COMMIT');
+    }catch(error){sql.exec('ROLLBACK');throw error}
     return json({threadId:id,turnId,answer:{...enrichIdentification(answer),...(archiveClues.length?{archiveClues}:{})}});
    }finally{active.delete(user.id)}
   }
