@@ -109,30 +109,38 @@ test('recognition accepts wrapped JSON, integer percent strings and omitted opti
  }finally{await f.close()}
 });
 
-test('readable replies use a transient plain text response when structured validation fails', async () => {
+test('invalid replies reuse the last saved result in the same thread without exposing raw model output', async () => {
  const replies=[
   {finish_reason:'stop',message:{content:'可能是蒲公英属。请核对基生叶。<script>alert(1)</script>'}},
+  {finish_reason:'stop',message:{content:JSON.stringify(answer)}},
   {finish_reason:'length',message:{content:'{"summary":"可能是蒲公英属","candidates":['}},
   {finish_reason:'stop',message:{content:JSON.stringify({...answer,otherProbability:90})}},
+  {finish_reason:'stop',message:{}},
   {finish_reason:'sensitive'},
  ];
  let calls=0;
  const f=await fixture({fetchImpl:async ()=>Response.json({choices:[replies[calls++]]})});
  try{
   const {cookie}=await f.register();
-  for(const reply of replies.slice(0,3)){
-   const response=await f.request('api/identify',{method:'POST',cookie,body:f.form()});
+  const identify=(text,threadId)=>f.request('api/identify',{method:'POST',cookie,body:f.form({text,threadId})});
+  const first=await identify('第一次识别');
+  assert.equal(first.status,502);
+  assert.equal((await first.json()).code,'identify_invalid_result');
+  assert.equal(f.app.sql.prepare('SELECT count(*) n FROM threads').get().n,0);
+  const saved=await (await identify('保存的描述')).json();
+  for(const _ of replies.slice(2,5)){
+   const response=await identify('尝试补充的描述',saved.threadId);
    assert.equal(response.status,200);
    assert.equal(response.headers.get('Cache-Control'),'private, no-store');
    assert.deepEqual(await response.json(),{
-    fallback:{text:reply.message.content,truncated:reply.finish_reason==='length'},
+    reused:true,threadId:saved.threadId,turnId:saved.turnId,description:'保存的描述',answer:saved.answer,
    });
   }
-  const blocked=await f.request('api/identify',{method:'POST',cookie,body:f.form()});
+  const blocked=await identify('内容过滤',saved.threadId);
   assert.equal(blocked.status,502);
   assert.match((await blocked.json()).error,/未能处理本次内容/);
   assert.equal(calls,replies.length);
-  assert.equal(f.app.sql.prepare('SELECT count(*) n FROM threads').get().n,0);
+  assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns').get().n,1);
  }finally{await f.close()}
 });
 

@@ -155,24 +155,21 @@ function appendVarietyClues(section,clues){
  }
  section.append(panel);
 }
-function appendResult(label,build,saved=false){
- const item=el('details',undefined,saved?'result-fold saved-result':'result-fold');
- item.append(el('summary',label));
+function renderAnswer(answer,description,options){
+ const {turnId}=options;
+ const item=el('details',undefined,'result-fold saved-result');
+ item.dataset.turnId=turnId;
+ item.append(el('summary','第'+answer.round+'次识别结果'));
  function show(){
   if(!item.open)return;
   item.removeEventListener('toggle',show);
-  item.append(build());
+  item.append(answerDetails(answer,description,options));
  }
  item.addEventListener('toggle',show);
  const results=$('#results');
  results.append(item);
- if(saved){
-  for(const old of Array.from(results.querySelectorAll('.saved-result')).slice(0,-savedResultLimit))old.remove();
- }
+ for(const old of Array.from(results.querySelectorAll('.saved-result')).slice(0,-savedResultLimit))old.remove();
  return item;
-}
-function renderAnswer(answer,description,options){
- return appendResult('第'+answer.round+'次识别结果',()=>answerDetails(answer,description,options),true);
 }
 function answerDetails(answer,description,{threadId,turnId}){const section=el('article',undefined,'result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);appendVarietyClues(section,answer.varietyClues);
  if(answer.archiveClues?.length){
@@ -260,19 +257,14 @@ async function loadPage(){
  if(/^[a-f0-9-]{36}$/.test(id)&&state.user&&!state.threadId)await openRecord(id);
 }
 $('#cancel').onclick=()=>{state.epoch++;state.controller?.abort();state.controller=null;setBusy(false);notice('已停止等待。已提交的请求仍可能产生模型用量。');session().catch(()=>{})};
-function renderModelReply(fallback,nameReview){
- return appendResult('未保存的识别回复',()=>{
-  const section=el('article',undefined,'result');
-  section.append(
-   el('h2',fallback.truncated?'模型回复（部分）':'模型回复'),
-   el('p','此回复无法整理成候选卡片，仅供核对，未保存到识别记录。','muted'),
-   el('p',fallback.text,'user-description'),
-  );
-  appendNameReview(section,nameReview);
-  return section;
- });
+function showPreviousResult(data){
+ const existing=Array.from($('#results').querySelectorAll('.saved-result')).find(item=>item.dataset.turnId===data.turnId);
+ const result=existing||renderAnswer(data.answer,data.description,{threadId:data.threadId,turnId:data.turnId});
+ result.open=true;
+ result.scrollIntoView({block:'start'});
+ notice('本次识别未生成可用结果，已显示上一轮结果。');
 }
-$('#identify-form').onsubmit=async event=>{event.preventDefault();if(state.busy||state.preparing)return;if(!state.user)return showAuth();if(!state.configured)return notice('识别服务尚未开通，请联系管理员配置视觉模型。');if(!state.photos.length&&!$('#description').value.trim()&&!$('#plantName').value.trim())return notice('请先选择照片，或填写植物的名称或特征。');if(!$('#consent').checked)return notice('请先勾选同意发送本轮照片和描述。');const token=++state.epoch,description=$('#description').value,plantName=$('#plantName').value,form=new FormData();form.set('text',description);form.set('plantName',plantName);form.set('consent','yes');if($('#refine-cultivar').checked)form.set('refine','yes');if(state.threadId)form.set('threadId',state.threadId);for(const [i,photo]of state.photos.entries())form.append('images',photo.blob,'plant-'+i+'.jpg');state.controller=new AbortController();setBusy(true);notice('正在查看照片并比较候选，通常需要十几秒，请稍等。');try{const data=await api('identify',{method:'POST',body:form,signal:state.controller.signal});if(token!==state.epoch)return;if(data.fallback){const reply=renderModelReply(data.fallback,data.nameReview);notice(data.fallback.truncated?'回复被截断，可保留最清楚的一张照片再试。':'已显示模型回复，可核对文字或调整照片后再试。');reply.scrollIntoView({block:'start'});return}state.threadId=data.threadId;const result=renderAnswer(data.answer,description,{threadId:data.threadId,turnId:data.turnId});if($('#description').value===description)$('#description').value='';if($('#plantName').value===plantName)$('#plantName').value='';notice('识别已更新。可补拍照片或填写新的特征继续核对。');result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'})}catch(error){if(token===state.epoch)notice(error.name==='AbortError'?'已停止等待。':error.message)}finally{if(token===state.epoch){state.controller=null;setBusy(false)}}};
+$('#identify-form').onsubmit=async event=>{event.preventDefault();if(state.busy||state.preparing)return;if(!state.user)return showAuth();if(!state.configured)return notice('识别服务尚未开通，请联系管理员配置视觉模型。');if(!state.photos.length&&!$('#description').value.trim()&&!$('#plantName').value.trim())return notice('请先选择照片，或填写植物的名称或特征。');if(!$('#consent').checked)return notice('请先勾选同意发送本轮照片和描述。');const token=++state.epoch,description=$('#description').value,plantName=$('#plantName').value,form=new FormData();form.set('text',description);form.set('plantName',plantName);form.set('consent','yes');if($('#refine-cultivar').checked)form.set('refine','yes');if(state.threadId)form.set('threadId',state.threadId);for(const [i,photo]of state.photos.entries())form.append('images',photo.blob,'plant-'+i+'.jpg');state.controller=new AbortController();setBusy(true);notice('正在查看照片并比较候选，通常需要十几秒，请稍等。');try{const data=await api('identify',{method:'POST',body:form,signal:state.controller.signal});if(token!==state.epoch)return;if(data.reused){showPreviousResult(data);return}state.threadId=data.threadId;const result=renderAnswer(data.answer,description,{threadId:data.threadId,turnId:data.turnId});if($('#description').value===description)$('#description').value='';if($('#plantName').value===plantName)$('#plantName').value='';notice('识别已更新。可补拍照片或填写新的特征继续核对。');result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'})}catch(error){if(token===state.epoch)notice(error.name==='AbortError'?'已停止等待。':error.message)}finally{if(token===state.epoch){state.controller=null;setBusy(false)}}};
 function resumePage(){loadPage().catch(error=>notice(error.message))}
 window.addEventListener('pagehide',()=>{state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;});
 window.addEventListener('pageshow',event=>{if(event.persisted){setBusy(false);resumePage()}});

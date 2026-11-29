@@ -91,7 +91,7 @@ async function visionCompletion({config,messages,maxTokens,jsonMode=false,signal
  const truncated=choice?.finish_reason==='length',content=choice?.message?.content;
  if(truncated&&typeof content!=='string')return {content:'',truncated:true};
  if(typeof content!=='string'||!['stop','length',undefined].includes(choice.finish_reason)){
-  throw Object.assign(Error('视觉服务没有返回可读结果，请稍后重试'),{status:502});
+  throw Object.assign(Error('视觉服务没有返回可读结果，请稍后重试'),{status:502,code:'vision_invalid_response'});
  }
  return {content,truncated};
 }
@@ -102,7 +102,11 @@ export async function identify({config,images,text,plantName,previous,knowledge,
  const content=[{type:'text',text:(prior?'以下为先前的观察与结果，仅作历史参考，不代表本轮照片：\n'+JSON.stringify(prior)+'\n\n':'')+(plantName?'本轮用户提供的名称线索：'+plantName+'\n':'')+'本轮用户描述：'+(text||(plantName?'请核对该名称；只有名称时不推断照片中的个体。':'请识别本轮照片中的植物。'))},...images.map(imageContent)];
  const archiveContext=archiveClues.length?'\n植藏分类索引中匹配的候选学名：'+archiveClues.map(taxon=>taxon.name).join('、')+
   '。这些名称仅用于提醒比较容易遗漏的分类。档案收录不证明照片里的植物身份，也不代表它在拍摄地分布。要升到种级，必须在本轮照片中指出能区分相似种的特征，并在首选的 evidence 写清楚。':'';
- const result=await visionCompletion({config,messages:[{role:'system',content:persona+'\n\n'+format+(knowledge?'\n\n'+knowledge:'')+archiveContext+(refining?'\n本轮为同一照片的复核。用资料里的区分点对照本轮图片，重新排序。仍看不清需要的结构时说明缺项，不必提高识别层级。':'')},{role:'user',content}],maxTokens:3200,jsonMode:true,signal,fetchImpl});
+ const result=await visionCompletion({config,messages:[{role:'system',content:persona+'\n\n'+format+(knowledge?'\n\n'+knowledge:'')+archiveContext+(refining?'\n本轮为同一照片的复核。用资料里的区分点对照本轮图片，重新排序。仍看不清需要的结构时说明缺项，不必提高识别层级。':'')},{role:'user',content}],maxTokens:3200,jsonMode:true,signal,fetchImpl}).catch(error=>{
+  if(error.code==='vision_invalid_response')return null;
+  throw error;
+ });
+ if(!result)return null;
  try{
   const answer=parseIdentification(result.content);
   if(!images.length){
@@ -110,13 +114,7 @@ export async function identify({config,images,text,plantName,previous,knowledge,
    if(nameOnly)answer.resolution={rank:'undetermined',reason:'当前只有名称线索。请补充照片或有区分力的外观特征，以确认实际个体。'};
   }
   return answer;
- }catch{
-  const original=result.content.trim();
-  if(!original){
-   throw Object.assign(Error('视觉模型未返回可读内容，请稍后重试'),{status:502});
-  }
-  return {fallback:{text:original.slice(0,12000),truncated:result.truncated||original.length>12000}};
- }
+ }catch{return null}
 }
 
 export async function recognizeText({config,image,signal,fetchImpl}){

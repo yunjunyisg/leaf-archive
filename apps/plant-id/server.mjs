@@ -58,6 +58,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  let asking=false;
  const historyLimit=10;
  const savedRounds=sql.prepare("SELECT json_extract(answer,'$.round') AS round FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid");
+ const lastTurn=sql.prepare('SELECT id,description,answer FROM turns WHERE thread=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1');
  const askTurn=sql.prepare(`SELECT id,answer FROM turns
   WHERE thread=? AND owner=? AND (? IS NULL OR id=?)
   ORDER BY created DESC,rowid DESC LIMIT 1`);
@@ -364,7 +365,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      images.push({bytes,mime});
     }
     const thread=threadId?sql.prepare('SELECT * FROM threads WHERE id=? AND owner=?').get(threadId,user.id):null;if(threadId&&!thread)throw fail('记录不存在',404);
-    const previous=thread?JSON.parse(sql.prepare('SELECT answer FROM turns WHERE thread=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1').get(threadId,user.id)?.answer||'null'):null;
+    const previous=thread?JSON.parse(lastTurn.get(threadId,user.id)?.answer||'null'):null;
     if(ocr){
      const result=await recognizeText({config,image:images[0],signal:request.signal,fetchImpl});
      if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
@@ -383,15 +384,24 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     let archiveClues=await archiveTaxonomy(baseNames,deadline);
     let rows=initial,refinement='',answer=await identify({...options,previous,
      archiveClues,knowledge:[facts,comparisonContext(initial)].filter(Boolean).join('\n\n')});
+    if(!answer){
+     if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
+     if(!thread)throw fail('本次识别未生成可用结果，请稍后重试。',502,'identify_invalid_result');
+     const saved=lastTurn.get(threadId,user.id);
+     if(!saved)throw fail('识别记录已删除，未恢复记录',409);
+     const round=savedRounds.all(threadId,user.id).reduce((value,turn)=>turnRound(value,turn.round),0);
+     return json({reused:true,threadId,turnId:saved.id,description:saved.description,
+      answer:enrichIdentification({...JSON.parse(saved.answer),round})});
+    }
     const knownArchiveNames=new Set(archiveClues.map(taxon=>taxon.name));
     let newArchiveSpecies=[];
-    if(!answer.fallback&&answer.candidates.length&&!deadline.aborted){
+    if(answer.candidates.length&&!deadline.aborted){
      const candidateNames=answer.candidates.flatMap(candidate=>[candidate.scientificName,candidate.name]);
      // Query again once photo candidates are available. The bridge reads current archive state.
      archiveClues=await archiveTaxonomy([...candidateNames,...baseNames],deadline);
      newArchiveSpecies=archiveClues.filter(taxon=>taxon.rank==='species'&&!knownArchiveNames.has(taxon.name));
     }
-    if(!answer.fallback&&images.length&&form.get('refine')==='yes'&&!deadline.aborted){
+    if(images.length&&form.get('refine')==='yes'&&!deadline.aborted){
      const expanded=comparisonEntries({name,text,candidates:[...cachedCandidates,...answer.candidates]});
      const known=new Set(initial.map(entry=>entry.id));
      const archiveRefinement=answer.resolution?.rank!=='species'&&newArchiveSpecies.length;
@@ -401,7 +411,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
       try{
        const checked=await identify({...options,previous:initialAnswer,refining:true,archiveClues,
         knowledge:[facts,comparisonContext(expanded)].join('\n\n')});
-       if(checked.fallback)refinement='first-result';
+       if(!checked)refinement='first-result';
        else{
         const top=checked.candidates[0];
         const visibleIds=new Set((checked.comparisons||[]).filter(item=>item.visible.length).map(item=>item.id));
@@ -419,9 +429,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
       }catch{refinement='first-result'}
      }else refinement='no-new-evidence';
     }
-    if(!answer.fallback)attachComparisons(answer,rows,images.length>0);
+    attachComparisons(answer,rows,images.length>0);
     if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
-    if(answer.fallback)return json({fallback:answer.fallback,...(nameReview.length?{nameReview}:{})});
     if(nameReview.length)answer.nameReview=nameReview;
     if(refinement)answer.refinement=refinement;
     const id=thread?.id||randomUUID(),turnId=randomUUID(),created=now();
