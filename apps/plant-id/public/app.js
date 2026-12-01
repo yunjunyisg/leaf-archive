@@ -89,18 +89,26 @@ function candidateMaterials(candidate,card){
    const entry=el('div',undefined,'material-entry');
    entry.append(el('strong',item.title));
    if(item.note)entry.append(el('p',item.note));
-   if(item.image){
-    const image=el('img');
-    image.src=item.file;image.alt=item.title;image.loading='lazy';
-    entry.append(image);
-   }
    const links=el('div',undefined,'variety-links');
-   for(const [label,url] of [['查看来源',item.link],[item.image?'查看原图':'下载附件',item.file]]){
-    if(!url)continue;
+   const attachments=el('details');
+   attachments.append(el('summary','附件（'+item.attachments.length+'）'));
+   const addLink=(parent,label,url)=>{
     const link=el('a',label);
     link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-    links.append(link);
+    parent.append(link);
+   };
+   if(item.link)addLink(links,'查看来源',item.link);
+   for(const file of item.attachments){
+    const row=el('div',undefined,'material-entry');
+    if(file.image){
+     const image=el('img');
+     image.src=file.file;image.alt=file.filename;image.loading='lazy';
+     row.append(image);
+    }
+    addLink(row,file.filename,file.file);
+    attachments.append(row);
    }
+   if(item.attachments.length)entry.append(attachments);
    entry.append(links);panel.append(entry);
   }
   card.append(panel);

@@ -528,3 +528,48 @@ test('an existing account can be granted library access and its published materi
   assert.equal(f.app.sql.prepare('SELECT count(*) AS n FROM library_material_names WHERE material_id=?').get(materialId).n,0);
  }finally{await f.close()}
 });
+
+test('library edits preserve existing attachments and support appending without a per-material count limit',async()=>{
+ const f=await fixture();
+ try{
+  const admin=await f.register('attachment_admin'),reader=await f.register('attachment_reader');
+  const sql=f.app.sql,id=crypto.randomUUID();
+  sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  sql.prepare('INSERT INTO library_materials VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+   .run(id,'ginkgo','Ginkgo','已有资料','','','旧参考.png','image/png',image.length,image,'',Date.now());
+  const endpoint='api/admin/materials?id='+id;
+  const post=(path,form,cookie=admin.cookie)=>f.request(path,{method:'POST',cookie,body:form});
+  const getFile=(id)=>f.request('api/material-file/'+id,{cookie:reader.cookie});
+  const appendForm=label=>{
+   const form=new FormData();
+   form.append('attachment',new File(['观测资料 '+label],label+'.txt'));
+   return form;
+  };
+  assert.equal((await post(endpoint+'&append=1',appendForm('越权'),reader.cookie)).status,403);
+  const ids=[];
+  for(let i=0;i<35;i++){
+   const response=await post(endpoint+'&append=1',appendForm(String(i)));
+   assert.equal(response.status,201);
+   ids.push((await response.json()).id);
+  }
+  const form=new FormData();
+  form.set('latinName','Ginkgo biloba');form.set('title','更新标题');
+  form.set('link','https://example.org/ginkgo');form.set('note','扇形叶');
+  form.append('removeAttachment',ids[0]);
+  form.set('attachment',new File([image],'新增参考.png',{type:'image/png'}));
+  assert.equal((await post(endpoint,form,reader.cookie)).status,403);
+  assert.equal((await post(endpoint,form)).status,200);
+  const {items}=await(await f.request('api/materials?name=Ginkgo+biloba',{cookie:reader.cookie})).json();
+  assert.equal(items[0].title,'更新标题');
+  assert.match(items[0].note,/观测资料 34/);
+  assert.equal(items[0].attachments.length,36);
+  assert.equal(items[0].attachments[0].id,id);
+  assert.equal(items[0].attachments.at(-1).filename,'新增参考.png');
+  assert.equal((await getFile(ids[0])).status,404);
+  assert.deepEqual(Buffer.from(await(await getFile(id)).arrayBuffer()),image);
+  assert.deepEqual((await(await f.request('api/materials?name=Ginkgo',{cookie:reader.cookie})).json()).items,[]);
+  assert.equal((await f.request(endpoint,{method:'DELETE',cookie:admin.cookie})).status,200);
+  assert.equal((await getFile(id)).status,404);
+  assert.equal((await getFile(ids[1])).status,404);
+ }finally{await f.close()}
+});

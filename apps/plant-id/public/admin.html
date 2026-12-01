@@ -14,6 +14,7 @@
  <section class="intro"><h1>植物资料库管理</h1><p>已发布的材料会出现在对应植物的识别卡片中，登录用户可以查看。</p></section>
  <section class="workspace">
   <form id="material-form">
+   <h2 id="material-form-title">新增资料</h2>
    <fieldset class="material-names">
     <legend>植物名称（至少填一项）</legend>
     <label class="field">中文正式名<input name="chineseName" maxlength="150" placeholder="例如 银杏"></label>
@@ -23,10 +24,12 @@
    <label class="field">资料标题<input name="title" maxlength="150" required></label>
    <label class="field">来源链接<input name="link" type="url" maxlength="2048" placeholder="https://"></label>
    <label class="field">资料正文或摘录<textarea name="note" rows="5" maxlength="6000" placeholder="填写形态特征、区分要点，或摘录链接与附件中的关键信息"></textarea></label>
-   <label class="field">图片或文件<input name="attachment" type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.txt,.md,.csv,.json"></label>
-   <p class="muted">每条可附一个文件，最大 5 MiB。UTF-8 文本可直接检索。网页、图片、PDF 和 Word 文件请填写摘录，供识别和问答参考。</p>
+   <div id="existing-attachments"></div>
+   <label class="field">添加图片或文件<input name="attachment" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.txt,.md,.csv,.json"></label>
+   <p class="muted">可一次选择多份，也可编辑资料继续添加。单个附件最大 5 MiB。UTF-8 文本可直接检索。网页、图片、PDF 和 Word 文件请填写摘录，供识别和问答参考。</p>
    <p id="upload-status" role="status"></p>
    <button class="button" id="publish-material" type="submit">发布资料</button>
+   <button class="subtle" id="cancel-material-edit" type="button" hidden>取消编辑</button>
   </form>
  </section>
  <section class="workspace material-list" aria-labelledby="list-title">

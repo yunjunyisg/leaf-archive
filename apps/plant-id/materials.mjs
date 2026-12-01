@@ -24,7 +24,7 @@ function value(form,name,max){
  return raw.trim();
 }
 
-async function readMaterial(form){
+function readMaterial(form){
  const chineseName=value(form,'chineseName',150);
  const latinName=value(form,'latinName',150);
  const aliases=value(form,'aliases',600).split(/[、，,；;\r\n]+/).map(name=>name.trim()).filter(Boolean);
@@ -45,31 +45,32 @@ async function readMaterial(form){
   link=url.href;
  }
  if(!taxon||!title)throw fail('请至少填写一种植物名称，并填写资料标题');
+ return {taxon:findKnowledge(taxon)?.name||taxon,names,title,note,link};
+}
+
+async function readAttachment(form){
  const files=form.getAll('attachment').filter(file=>typeof file==='string'||file.size||file.name);
- if(files.length>1)throw fail('每条资料可上传一个附件');
- let bytes=null,mime='',filename='',excerpt='';
- if(files.length){
-  const file=files[0];
-  if(typeof file==='string'||!file.size)throw fail('附件为空或格式无效');
-  if(file.size>5*MiB)throw fail('单个附件最多 5 MiB',413);
-  filename=file.name.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(-150);
-  bytes=Buffer.from(await file.arrayBuffer());
-  const ext=extname(filename).toLowerCase();
-  mime=imageMime(bytes);
-  if(!mime){
-   if(ext==='.pdf'&&bytes.subarray(0,5).toString()==='%PDF-')mime='application/pdf';
-   else if(ext==='.docx'&&bytes.subarray(0,4).equals(Buffer.from([80,75,3,4])))mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-   else if(textExtensions.has(ext)){
-    if(bytes.includes(0))throw fail('文本附件需使用 UTF-8 编码');
-    try{
-     excerpt=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim().slice(0,6000);
-    }catch{throw fail('文本附件需使用 UTF-8 编码')}
-    mime='text/plain; charset=utf-8';
-   }else throw fail('支持 JPG、PNG、WebP、PDF、DOCX 和 UTF-8 的 TXT、MD、CSV、JSON');
-  }
+ if(!files.length)return null;
+ if(files.length!==1)throw fail('每次请求上传一个附件');
+ const file=files[0];
+ if(typeof file==='string'||!file.size)throw fail('附件为空或格式无效');
+ if(file.size>5*MiB)throw fail('单个附件最多 5 MiB',413);
+ const filename=file.name.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(-150)||'attachment';
+ const bytes=Buffer.from(await file.arrayBuffer());
+ const ext=extname(filename).toLowerCase();
+ let mime=imageMime(bytes),excerpt='';
+ if(!mime){
+  if(ext==='.pdf'&&bytes.subarray(0,5).toString()==='%PDF-')mime='application/pdf';
+  else if(ext==='.docx'&&bytes.subarray(0,4).equals(Buffer.from([80,75,3,4])))mime='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  else if(textExtensions.has(ext)){
+   if(bytes.includes(0))throw fail('文本附件需使用 UTF-8 编码');
+   try{
+    excerpt=new TextDecoder('utf-8',{fatal:true}).decode(bytes).trim().slice(0,6000);
+   }catch{throw fail('文本附件需使用 UTF-8 编码')}
+   mime='text/plain; charset=utf-8';
+  }else throw fail('支持 JPG、PNG、WebP、PDF、DOCX 和 UTF-8 的 TXT、MD、CSV、JSON');
  }
- if(!note&&!link&&!bytes)throw fail('请填写正文、添加链接或上传附件');
- return {taxon:findKnowledge(taxon)?.name||taxon,names,title,note,link,filename,mime,bytes,excerpt};
+ return {filename,mime,bytes,excerpt};
 }
 
 export function createMaterials(sql,now){
@@ -86,7 +87,12 @@ export function createMaterials(sql,now){
   position INTEGER NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL,
   PRIMARY KEY(material_id,position)
  );
- CREATE INDEX IF NOT EXISTS library_material_names_search ON library_material_names(name_key,material_id);`);
+ CREATE INDEX IF NOT EXISTS library_material_names_search ON library_material_names(name_key,material_id);
+ CREATE TABLE IF NOT EXISTS library_material_attachments(
+  id TEXT PRIMARY KEY, material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
+  filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, attachment BLOB NOT NULL, excerpt TEXT NOT NULL
+ );
+ CREATE INDEX IF NOT EXISTS library_material_attachments_parent ON library_material_attachments(material_id);`);
  const admin=sql.prepare('SELECT 1 FROM material_admins WHERE owner=?');
  const recent=sql.prepare(`SELECT ${columns} FROM library_materials ORDER BY created DESC,id DESC LIMIT 31 OFFSET ?`);
  const matched=sql.prepare(`SELECT ${columns},excerpt FROM library_materials
@@ -94,17 +100,49 @@ export function createMaterials(sql,now){
    UNION SELECT material_id FROM library_material_names WHERE name_key=?)
   ORDER BY created DESC,id DESC LIMIT 12`);
  const readNames=sql.prepare('SELECT kind,name FROM library_material_names WHERE material_id=? ORDER BY position');
- const stored=sql.prepare('SELECT filename,mime,attachment FROM library_materials WHERE id=? AND size>0');
+ const stored=sql.prepare(`SELECT filename,mime,attachment FROM library_material_attachments WHERE id=?
+  UNION ALL SELECT filename,mime,attachment FROM library_materials WHERE id=? AND size>0`);
+ const attachmentInfo=sql.prepare('SELECT id,filename,mime,size FROM library_material_attachments WHERE material_id=? ORDER BY rowid');
+ const excerpts=sql.prepare("SELECT substr(excerpt,1,400) AS excerpt FROM library_material_attachments WHERE material_id=? AND excerpt<>'' ORDER BY rowid DESC LIMIT 4");
+ const firstAttachment=sql.prepare('SELECT id FROM library_material_attachments WHERE material_id=? ORDER BY rowid LIMIT 1');
+ const current=sql.prepare(`SELECT ${columns} FROM library_materials WHERE id=?`);
+ const update=sql.prepare('UPDATE library_materials SET taxon_key=?,taxon=?,title=?,note=?,link=? WHERE id=?');
+ const resetNames=sql.prepare('DELETE FROM library_material_names WHERE material_id=?');
+ const removeAttachment=sql.prepare('DELETE FROM library_material_attachments WHERE id=? AND material_id=?');
+ const clearLegacy=sql.prepare("UPDATE library_materials SET filename='',mime='',size=0,attachment=NULL,excerpt='' WHERE id=?");
+ const insertAttachment=sql.prepare('INSERT INTO library_material_attachments VALUES (?,?,?,?,?,?,?)');
  const remove=sql.prepare('DELETE FROM library_materials WHERE id=?');
  const insert=sql.prepare('INSERT INTO library_materials VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
  const insertName=sql.prepare('INSERT INTO library_material_names VALUES (?,?,?,?,?)');
- const usage=sql.prepare('SELECT count(*) AS total,coalesce(sum(size),0) AS bytes FROM library_materials');
+ function attachments(row){
+  const entries=attachmentInfo.all(row.id);
+  if(row.filename)entries.unshift(row);
+  return entries.map(({id,filename,mime,size})=>({id,filename,size,file:filePath(id),image:mime.startsWith('image/')}));
+ }
  function expose({mime,...row}){
-  const names=readNames.all(row.id);
+  const names=readNames.all(row.id),files=attachments({...row,mime}),first=files[0];
   return {...row,chineseName:names.find(name=>name.kind==='chineseName')?.name||'',
    latinName:names.find(name=>name.kind==='latinName')?.name||'',
    aliases:names.filter(name=>name.kind==='alias').map(name=>name.name),
-   file:row.filename?filePath(row.id):null,image:mime?.startsWith('image/')||false};
+   attachments:files,filename:first?.filename||'',size:first?.size||0,file:first?.file||null,image:first?.image||false};
+ }
+ function saveNames(id,names){
+  resetNames.run(id);
+  names.forEach(({kind,name},position)=>insertName.run(id,position,kind,name,key(name)));
+ }
+ function saveAttachment(id,materialId,file){
+  insertAttachment.run(id,materialId,file.filename,file.mime,file.bytes.length,file.bytes,file.excerpt);
+ }
+ function atomic(write){
+  sql.exec('BEGIN IMMEDIATE');
+  try{
+   const result=write();
+   sql.exec('COMMIT');
+   return result;
+  }catch(error){sql.exec('ROLLBACK');throw error}
+ }
+ function collectedText(row){
+  return [row.note,row.excerpt,...excerpts.all(row.id).map(item=>item.excerpt)].filter(Boolean).join('\n');
  }
  function search(names){
   const rows=new Map();
@@ -120,29 +158,48 @@ export function createMaterials(sql,now){
    const rows=recent.all(offset);
    return {items:rows.slice(0,30).map(expose),more:rows.length>30};
   },
-  async add(form,authorize){
-   const item=await readMaterial(form);
+  async save(form,authorize,id){
+   const item=readMaterial(form),file=await readAttachment(form);
+   const removals=new Set(form.getAll('removeAttachment'));
+   if([...removals].some(value=>typeof value!=='string'||!/^[a-f0-9-]{36}$/.test(value)))throw fail('附件编号无效');
    authorize();
-   const id=randomUUID();
-   sql.exec('BEGIN IMMEDIATE');
-   try{
-    const {total,bytes}=usage.get(),size=item.bytes?.length||0;
-    if(total>=2000||bytes+size>200*MiB)throw fail('资料库已达容量上限，请先删除不需要的资料',409);
-    insert.run(id,key(item.taxon),item.taxon,item.title,item.note,item.link,item.filename,item.mime,size,item.bytes,item.excerpt,now());
-    item.names.forEach(({kind,name},position)=>insertName.run(id,position,kind,name,key(name)));
-    sql.exec('COMMIT');
-   }catch(error){sql.exec('ROLLBACK');throw error}
-   return id;
+   return atomic(()=>{
+    const row=id?current.get(id):null;
+    if(id&&!row)throw fail('资料不存在',404);
+   const kept=row&&!item.note&&!item.link&&!file&&attachments(row).some(file=>!removals.has(file.id));
+    if(!item.note&&!item.link&&!file&&!kept)throw fail('请填写正文、添加链接或保留至少一个附件');
+    const materialId=id||randomUUID();
+    if(row){
+     update.run(key(item.taxon),item.taxon,item.title,item.note,item.link,id);
+     for(const attachmentId of removals){
+      if(attachmentId===id&&row.filename)clearLegacy.run(id);
+      else removeAttachment.run(attachmentId,id);
+     }
+    }else insert.run(materialId,key(item.taxon),item.taxon,item.title,item.note,item.link,'','',0,null,'',now());
+    saveNames(materialId,item.names);
+    if(file)saveAttachment(id?randomUUID():materialId,materialId,file);
+    return materialId;
+   });
+  },
+  async append(id,form,authorize){
+   const file=await readAttachment(form);
+   if(!file)throw fail('请选择要上传的附件');
+   authorize();
+   if(!current.get(id))throw fail('资料不存在',404);
+   const attachmentId=randomUUID();
+   saveAttachment(attachmentId,id,file);
+   return attachmentId;
   },
   remove:id=>Number(remove.run(id).changes)>0,
-  matches:names=>search(names).map(({excerpt,...row})=>expose({...row,note:(row.note||excerpt).slice(0,1000)})),
-  evidence:names=>search(names).filter(row=>row.note||row.excerpt).slice(0,4).map(row=>({
-   kind:'admin-material',title:row.title,taxon:row.taxon,
-   text:[row.note,row.excerpt].filter(Boolean).join('\n').slice(0,1500),
-   url:row.link||(row.filename?filePath(row.id):''),
-  })),
+  matches:names=>search(names).map(({excerpt,...row})=>expose({...row,note:collectedText({...row,excerpt}).slice(0,1000)})),
+  evidence:names=>search(names).flatMap(row=>{
+   const text=collectedText(row).slice(0,1500);
+   const fileId=row.filename?row.id:firstAttachment.get(row.id)?.id;
+   return text?[{kind:'admin-material',title:row.title,taxon:row.taxon,text,
+    url:row.link||(fileId?filePath(fileId):'')}]:[];
+  }).slice(0,4),
   file(id){
-   const row=stored.get(id);
+   const row=stored.get(id,id);
    if(!row)return null;
    const disposition=row.mime.startsWith('image/')?'inline':'attachment';
    return new Response(row.attachment,{headers:{

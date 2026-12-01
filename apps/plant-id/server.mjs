@@ -106,9 +106,9 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
  const publicResources=new Map();
  async function plantGallery(name,rank,signal,timeout=3500,label=''){
-  const uploaded=materials.matches([name,label]).filter(item=>item.image).slice(0,4).map(item=>({
-   id:item.id,src:item.file,source:item.link||item.file,scientificName:item.taxon,attribution:item.title,
-  }));
+  const uploaded=materials.matches([name,label]).flatMap(item=>item.attachments.filter(file=>file.image).map(file=>({
+   id:file.id,src:file.file,source:item.link||file.file,scientificName:item.taxon,attribution:item.title,
+  }))).slice(0,4);
   const local=[...uploaded,...localPhotos(name)].slice(0,4);
   const deadline=AbortSignal.any([signal,AbortSignal.timeout(timeout)]);
   try{
@@ -207,10 +207,12 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    authorize();
    if(request.method==='GET'){
     const offset=Number(url.searchParams.get('offset')||0);
-    if(!Number.isInteger(offset)||offset<0||offset>2000)throw fail('页码无效');
+    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
     return json(materials.list(offset));
    }
-   limit('admin-materials:'+user.id,30,60000);
+   const id=url.searchParams.get('id'),append=url.searchParams.get('append')==='1';
+   if((id!==null||append)&&!recordId(id))throw fail('资料编号无效');
+   if(!append)limit('admin-materials:'+user.id,30,60000);
    if(request.method==='POST'){
     if(publishing)throw fail('资料正在发布，请稍后重试',429);
     publishing=true;
@@ -219,10 +221,10 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      let form;
      try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
      catch{throw fail('请用资料表单提交内容')}
-     return json({id:await materials.add(form,authorize)},201);
+     if(append)return json({id:await materials.append(id,form,authorize)},201);
+     return json({id:await materials.save(form,authorize,id)},id?200:201);
     }finally{publishing=false}
    }
-   const id=url.searchParams.get('id');
    if(!recordId(id))throw fail('资料编号无效');
    if(!materials.remove(id))throw fail('资料不存在',404);
    return json({ok:true});
