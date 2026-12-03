@@ -14,6 +14,7 @@ const globalLookup=globalDatabase.prepare(`SELECT taxa.*,names.synonym FROM name
 const nearbySpecies=globalDatabase.prepare(`SELECT names.name,taxa.id FROM names JOIN taxa USING(id)
  WHERE names.name>=? AND names.name<? AND taxa.rank='species' AND names.synonym=0 LIMIT 4001`);
 const chineseNames=Object.entries(read('chinese-names')).sort((a,b)=>b[0].length-a[0].length);
+const latinByChineseName=new Map(chineseNames);
 const displayNames=new Map(chineseNames.map(([label,latin])=>[normalize(latin),label]));
 const documentedEpithets=new Map();
 for(const {kind,taxon,aliases} of read('horticultural-notes')){
@@ -222,7 +223,7 @@ export function enrichIdentification(answer){
   // “sp.” and a parenthetical uncertainty label are display qualifiers, not parts of a genus name.
   const qualifier=normalize(raw).match(/^([a-z][a-z-]+)\s+spp?\.?(?:\s*\([^)]{1,40}\))?$/);
   const scientificName=qualifier?qualifier[1]:raw;
-  const match=findKnowledge(scientificName,qualifier?'genus':candidate.rank);
+  const match=findKnowledge(scientificName||latinByChineseName.get(candidate.name),qualifier?'genus':candidate.rank);
   if(!match)return candidate;
   const displayName=displayNames.get(normalize(match.name))||(match.rank==='species'||qualifier?match.name:'');
   const label=chineseNames.find(([name])=>candidate.name?.includes(name));
@@ -230,7 +231,7 @@ export function enrichIdentification(answer){
   const conflicting=Boolean(named&&genusOf(named)&&genusOf(match)&&genusOf(named)!==genusOf(match));
   // Discard model-written morphology when the Chinese and scientific identities disagree.
   const safe=conflicting?{description:'',evidence:[],distinguish:[]}:null;
-  return {...candidate,...safe,scientificName:qualifier?match.name:scientificName,...(qualifier?{rank:'属'}:{}),
+  return {...candidate,...safe,scientificName:qualifier||!scientificName?match.name:scientificName,...(qualifier?{rank:'属'}:{}),
    knowledge:match,...(displayName||conflicting?{displayName:displayName||match.name}:{}),...(conflicting?{taxonConflict:true}:{})};
  });
  const nameReview=answer.nameReview?.map(hint=>{
@@ -248,7 +249,20 @@ export function enrichIdentification(answer){
   const entry=hint.kind==='unmatched'?epithetHint(hint.input):null;
   return entry?publicHint(hint.input,entry,'epithet'):hint;
  });
- const top=candidates[0];
+ const unique=new Map();
+ let otherProbability=answer.otherProbability;
+ for(const candidate of candidates){
+  const rank=candidate.knowledge?.rank||rankNames.get(candidate.rank)||normalize(candidate.rank||'');
+  const name=candidate.knowledge?.name||candidate.scientificName||candidate.name;
+  const key=rank+'\0'+normalize(name);
+  const existing=unique.get(key);
+  if(!existing){unique.set(key,candidate);continue}
+  // An extra row for the same taxon is not independent evidence.
+  otherProbability+=Math.min(existing.probability,candidate.probability);
+  if(candidate.probability>existing.probability)unique.set(key,candidate);
+ }
+ const deduplicated=[...unique.values()].sort((a,b)=>b.probability-a.probability);
+ const top=deduplicated[0];
  const resolution=top?.taxonConflict?{rank:'undetermined',reason:'首选候选的名称存在冲突，需要核对照片中的关键形态。'}:answer.resolution;
- return {...answer,candidates,...(resolution?{resolution}:{}),...(nameReview?{nameReview}:{})};
+ return {...answer,candidates:deduplicated,otherProbability,...(resolution?{resolution}:{}),...(nameReview?{nameReview}:{})};
 }

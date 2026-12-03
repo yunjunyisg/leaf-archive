@@ -3,7 +3,7 @@ import {createPlantId,listen} from '../server.mjs';import {modelConfiguration,va
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createReferences} from '../references.mjs';
-import {findKnowledge,reviewPlantNames} from '../knowledge.mjs';
+import {enrichIdentification,findKnowledge,reviewPlantNames} from '../knowledge.mjs';
 const origin='https://gloriouscarnivorousplants.top',answer={summary:'可能是蒲公英属，需要核对叶片。',observations:{visible:['黄色头状花序'],described:[],uncertain:['叶片未拍清']},candidates:[{name:'蒲公英属',scientificName:'Taraxacum',rank:'属',probability:65,evidence:['黄色花序'],distinguish:['核对叶片和总苞']}],otherProbability:35,followUp:['补拍基生叶与总苞的近照']},image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');
 async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,materialSourceReader:overrides.materialSourceReader,bookDownloader:overrides.bookDownloader,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
 test('independent accounts, scoped sessions and separate history; actual image bytes reach the mainland vision endpoint',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const r=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()});assert.equal(r.status,200);const data=await r.json();assert.equal(data.answer.candidates[0].name,'蒲公英属');assert.equal(data.remaining,undefined);assert.equal(f.calls[0].url,'https://open.bigmodel.cn/api/paas/v4/chat/completions');assert.equal(f.calls[0].body.model,'glm-4.6v-flash');assert.deepEqual(f.calls[0].body.messages[1].content[1].image_url,{url:'data:image/png;base64,'+image.toString('base64')});assert.equal(f.calls[0].body.thinking.type,'disabled');assert.deepEqual((await (await f.request('api/threads',{cookie:b.cookie})).json()).threads,[]);for(const method of ['GET','DELETE'])assert.equal((await f.request('api/threads/'+data.threadId,{method,cookie:b.cookie})).status,404);assert.equal((await f.request('api/threads',{cookie:'leaf_session=forged'})).status,401);assert.ok((await readdir(f.directory)).every(name=>name.startsWith('plant-id.sqlite')));const session=await f.request('api/session',{cookie:a.cookie});assert.equal((await session.json()).provider,'智谱开放平台');const logout=await f.request('api/logout',{method:'POST',cookie:a.cookie});assert.match(logout.headers.get('Set-Cookie'),/Path=\/plant-id\/; HttpOnly; SameSite=Strict; Secure/);assert.equal((await f.request('api/threads',{cookie:a.cookie})).status,401)}finally{await f.close()}});
@@ -262,9 +262,14 @@ test('name review resolves accepted names, synonyms and bounded spelling suggest
 });
 
 test('species results reconcile ordensis with the verified name in new and historical records',async()=>{
+ const candidate={...answer.candidates[0],name:'茅膏菜',rank:'种'};
  const species={...answer,summary:'照片显示茅膏菜属植物，符合drosera ordensis特征',
   resolution:{rank:'species',reason:'可见叶柄及毛被'},
-  candidates:[{...answer.candidates[0],name:'茅膏菜',scientificName:'Drosera ordensis',rank:'种'}]};
+  candidates:[
+   {...candidate,scientificName:'Drosera ordensis',probability:85},
+   {...candidate,scientificName:'drosera ordensis',probability:10},
+   {...candidate,scientificName:'Drosera petiolaris',probability:3},
+  ],otherProbability:2};
  const f=await fixture({fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify(species)}}]})});
  try{
   const {cookie}=await f.register();
@@ -272,6 +277,10 @@ test('species results reconcile ordensis with the verified name in new and histo
   assert.equal(result.status,200);
   const {answer:current,threadId,turnId}=await result.json();
   assert.equal(current.candidates[0].displayName,'银匙茅膏菜');
+  assert.deepEqual(current.candidates.map(({scientificName,probability})=>[scientificName,probability]),[
+   ['Drosera ordensis',85],['Drosera petiolaris',3],
+  ]);
+  assert.equal(current.otherProbability,12);
   assert.equal(current.nameReview[0].kind,'epithet');
   assert.equal(current.nameReview[0].name,'Drosera ordensis');
   assert.equal(current.nameReview[0].source,'https://www.worldfloraonline.org/taxon/wfo-0000946083');
@@ -281,12 +290,26 @@ test('species results reconcile ordensis with the verified name in new and histo
   const history=await (await f.request('api/threads/'+threadId,{cookie})).json();
   assert.equal(history.turns[0].answer.nameReview[0].name,'Drosera ordensis');
   assert.equal(history.turns[0].answer.candidates[0].displayName,'银匙茅膏菜');
+  assert.deepEqual(history.turns[0].answer.candidates,current.candidates);
+  assert.equal(history.turns[0].answer.otherProbability,12);
   const textOnly=await(await f.request('api/identify',{method:'POST',cookie,body:f.form({text:'ordensis',images:[]})})).json();
   assert.equal(textOnly.answer.resolution.rank,'undetermined');
   assert.equal(textOnly.answer.nameReview[0].name,'Drosera ordensis');
   const ambiguous=await reviewPlantNames({name:'chinensis',description:'',commonSearch:async()=>[]});
   assert.deepEqual(ambiguous,[{input:'chinensis',kind:'unmatched'}]);
  }finally{await f.close()}
+});
+
+test('candidate deduplication combines a verified synonym with its accepted taxon',()=>{
+ const candidate={name:'捕蝇草',rank:'种'};
+ const result=enrichIdentification({...answer,candidates:[
+  {...candidate,scientificName:'Dionaea muscipula',probability:65},
+  {...candidate,scientificName:'Dionaea corymbosa',probability:20},
+ ],otherProbability:15});
+ assert.equal(result.candidates.length,1);
+ assert.equal(result.candidates[0].knowledge.name,'Dionaea muscipula');
+ assert.equal(result.candidates[0].probability,65);
+ assert.equal(result.otherProbability,35);
 });
 
 test('follow-up uses the prior genus and new evidence to support a species result',async()=>{

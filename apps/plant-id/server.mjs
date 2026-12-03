@@ -638,7 +638,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      images.push({bytes,mime});
     }
     const thread=threadId?sql.prepare('SELECT * FROM threads WHERE id=? AND owner=?').get(threadId,user.id):null;if(threadId&&!thread)throw fail('记录不存在',404);
-    const previous=thread?JSON.parse(lastTurn.get(threadId,user.id)?.answer||'null'):null;
+    const previous=thread?enrichIdentification(JSON.parse(lastTurn.get(threadId,user.id)?.answer||'null')):null;
     if(ocr){
      const result=await recognizeText({config,image:images[0],signal:request.signal,fetchImpl});
      if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
