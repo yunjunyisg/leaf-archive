@@ -210,27 +210,35 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
   question.focus();
  };
  question.addEventListener('input',updateProvider);
- function appendImages(entry,images){
+ async function loadImages(images){
   const gallery=document.createElement('div');
   gallery.className='ask-gallery';
-  for(const photo of images){
-   if(!/^\/plant-id\/(?:photos\/[a-z0-9-]+\.jpg|api\/reference-image\/(?:wm-)?\d+|api\/material-file\/[a-f0-9-]{36})$/.test(photo.src))continue;
-   const figure=document.createElement('figure'),image=document.createElement('img');
-   const caption=document.createElement('figcaption'),source=document.createElement('a'),license=document.createElement('a');
-   image.src=photo.src;
+  const figures=await Promise.all(images.slice(0,4).map(async photo=>{
+   if(!/^\/plant-id\/(?:photos\/[a-z0-9-]+\.jpg|api\/book-image\/[a-f0-9-]{36})$/.test(photo.src))return null;
+   const image=new Image();
    image.alt=photo.scientificName+' 参考图';
-   image.loading='lazy';
-   source.href=photo.source;
-   source.textContent=photo.attribution;
-   for(const link of [source,license]){link.target='_blank';link.rel='noopener noreferrer'}
+   const ready=new Promise(resolve=>{
+    const timeout=setTimeout(()=>resolve(false),4500);
+    image.addEventListener('load',()=>{clearTimeout(timeout);resolve(image.naturalWidth>0)},{once:true});
+    image.addEventListener('error',()=>{clearTimeout(timeout);resolve(false)},{once:true});
+   });
+   image.src=photo.src;
+   if(!await ready)return null;
+   const figure=document.createElement('figure'),caption=document.createElement('figcaption'),source=document.createElement('a');
+   source.href=photo.source;source.textContent=photo.attribution;
+   source.target='_blank';source.rel='noopener noreferrer';
    caption.append(photo.scientificName+' · ',source);
-   if(photo.license&&photo.licenseUrl){license.href=photo.licenseUrl;license.textContent=photo.license;caption.append(' · ',license)}
+   if(photo.license&&photo.licenseUrl){
+    const license=document.createElement('a');
+    license.href=photo.licenseUrl;license.textContent=photo.license;license.target='_blank';license.rel='noopener noreferrer';
+    caption.append(' · ',license);
+   }
    if(photo.changes)caption.append(' · '+photo.changes);
-   image.addEventListener('error',()=>{image.hidden=true;caption.prepend('图片暂时无法加载。')},{once:true});
    figure.append(image,caption);
-   gallery.append(figure);
-  }
-  if(gallery.children.length)entry.append(gallery);
+   return figure;
+  }));
+  for(const figure of figures)if(figure)gallery.append(figure);
+  return gallery;
  }
  form.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -267,8 +275,12 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
     key.value='';
     editing=false;
    }
-   const entry=message('植物养护助手',reply.text);
-   if(reply.images?.length)appendImages(entry,reply.images);
+   const gallery=reply.images?.length?await loadImages(reply.images):null;
+   if(pending!==current)return;
+   const count=gallery?.children.length||0;
+   const text=imagesOnly?(count?'找到 '+count+' 张可查看的植物参考图。':'暂时没有可在对话中展示的植物参考图。'):reply.text;
+   const entry=message('植物养护助手',text);
+   if(count)entry.append(gallery);
    if(reply.sources?.length){
     const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');
     summary.textContent='参考资料';
@@ -279,7 +291,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
     }
     details.append(summary,list);entry.append(details);
    }
-   history=[...history,{question:input,answer:reply.text.slice(0,3000)}].slice(-4);
+   history=[...history,{question:input,answer:text.slice(0,3000)}].slice(-4);
    while(messages.children.length>17)messages.children[1].remove();
    notify(reply.truncated?'回答达到长度上限，可以继续追问。':'');
    scrollToReply();

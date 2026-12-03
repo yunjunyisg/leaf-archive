@@ -55,8 +55,9 @@ export function createSourceCatalog(sql){
    OR EXISTS (SELECT 1 FROM library_material_attachments a WHERE a.material_id=m.id)
    OR NOT EXISTS (SELECT 1 FROM library_learned_sources l WHERE l.material_id=m.id)
   UNION ALL
-  SELECT m.id,m.title,m.taxon,l.url,'',library_source_category(l.url,''),'模型整理',l.created
+  SELECT m.id,m.title,m.taxon,l.url,'',library_source_category(l.url,coalesce(x.kind,'')),'模型整理',l.created
   FROM library_learned_sources l JOIN library_materials m ON m.id=l.material_id
+  LEFT JOIN library_source_labels x ON x.material_id=m.id
  )`;
  const counts=sql.prepare(sources+' SELECT category,count(*) AS count FROM sources GROUP BY category');
  const rows=sql.prepare(sources+` SELECT materialId,title,taxon,url,detail,category,mode FROM sources

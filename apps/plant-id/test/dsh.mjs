@@ -398,7 +398,7 @@ test('other plants use exact Chinese and international source results, reusable 
   assert.ok(calls[0].evidence.some(item=>item.kind==='overview'));
   assert.ok(requested.every(u=>!decodeURIComponent(u).includes('无关私有字串')));
   const response=await f.app.fetch(new Request(origin+'/plant-id/api/ask/images?'+new URLSearchParams(record),{headers:{Cookie:cookie}}));
-  assert.deepEqual((await response.json()).images.map(image=>image.id),['11','12']);
+  assert.deepEqual((await response.json()).images,[]);
   offline=true;
   f.restart();
   const cached=await (await ask()).json();

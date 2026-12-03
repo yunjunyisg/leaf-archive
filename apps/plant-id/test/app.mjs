@@ -2,6 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {mkd
 import {createPlantId,listen} from '../server.mjs';import {modelConfiguration,validateAnswer} from '../model.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {createReferences} from '../references.mjs';
 import {findKnowledge,reviewPlantNames} from '../knowledge.mjs';
 const origin='https://gloriouscarnivorousplants.top',answer={summary:'可能是蒲公英属，需要核对叶片。',observations:{visible:['黄色头状花序'],described:[],uncertain:['叶片未拍清']},candidates:[{name:'蒲公英属',scientificName:'Taraxacum',rank:'属',probability:65,evidence:['黄色花序'],distinguish:['核对叶片和总苞']}],otherProbability:35,followUp:['补拍基生叶与总苞的近照']},image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');
 async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,materialSourceReader:overrides.materialSourceReader,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
@@ -401,10 +402,12 @@ test('a Commons fallback verifies the exact article and license before proxying 
   sql.prepare('INSERT INTO threads VALUES (?,?,?,?,?)').run(id,user.id,'月季',1,1);
   sql.prepare('INSERT INTO turns VALUES (?,?,?,?,?,?)').run(turn,id,user.id,'月季',JSON.stringify({candidates:[{scientificName:name}]}),1);
   const response=await f.request('api/ask/images?threadId='+id,{cookie});
-  const {images:[photo]}=await response.json();
+  assert.deepEqual((await response.json()).images,[]);
+  const referenceService=createReferences(lookup);
+  const {photos:[photo]}=await referenceService.gallery(name,'species',AbortSignal.timeout(3000));
   assert.equal(photo.attribution,'Botanist');
   assert.match(photo.src,/wm-791$/);
-  assert.equal((await f.request('api/reference-image/wm-791',{cookie})).status,200);
+  assert.equal((await referenceService.image('wm-791',AbortSignal.timeout(3000))).type,'image/png');
  }finally{await f.close()}
 });
 
@@ -527,7 +530,7 @@ test('an existing account can be granted library access and its published materi
   assert.ok(asked[0].evidence.some(item=>item.text.includes('总苞片对照特征')));
   assert.ok((await question.json()).sources.some(source=>source.url==='https://example.org/plant'));
   const gallery=await(await f.request('api/ask/images?'+new URLSearchParams({threadId,turnId}),{cookie:reader.cookie})).json();
-  assert.ok(gallery.images.some(item=>item.id===id));
+  assert.ok(!gallery.images.some(item=>item.id===id));
   assert.equal((await f.request(endpoint+'?id='+id,{method:'DELETE',cookie:reader.cookie})).status,403);
   assert.equal((await f.request(endpoint+'?id='+id,{method:'DELETE',cookie:admin.cookie})).status,200);
   assert.equal((await f.request('api/material-file/'+id,{cookie:reader.cookie})).status,404);
@@ -715,5 +718,60 @@ test('species-first recognition includes a verified comparison photo in one call
   verify(result.candidates[1]);
   const history=await(await f.request('api/threads/'+threadId,{cookie})).json();
   verify(history.turns[0].answer.candidates[1]);
+ }finally{await f.close()}
+});
+
+test('book sources keep selected plant figures and cited text available to identification and the chat',async()=>{
+ const photo=await readFile(new URL('../public/photos/drosera-ordensis-rosette.jpg',import.meta.url));
+ const prompts=[];
+ const f=await fixture({
+  materialSourceReader:async(url,_signal,{book})=>{
+   assert.match(url,/#page=12$/);
+   assert.equal(book,true);
+   return {text:'PDF 页 12：学名和形态',images:[{bytes:image,mime:'image/png',page:12},{bytes:photo,mime:'image/jpeg',page:13}],book:true};
+  },
+  referenceFetch:async()=>Response.json({results:[]}),
+  dshAnswer:async({evidence})=>{
+   assert.ok(evidence.some(item=>item.text.includes('书籍记载叶柄密毛')));
+   return {text:'**叶柄密毛**\n* 可核对其他特征\n![文字截图](https://example.org/screen.png)',model:'test'};
+  },
+  fetchImpl:async(_url,{body})=>{
+   const {messages}=JSON.parse(body);
+   prompts.push(messages);
+   return Response.json({choices:[{message:{content:messages[0].content.startsWith('把已提供')?'书籍记载叶柄密毛。\nPLANT_FIGURES=2':JSON.stringify({
+    ...answer,candidates:[{...answer.candidates[0],name:'银匙茅膏菜',scientificName:'Drosera ordensis',rank:'种'}],
+   })}}]});
+  },
+ });
+ try{
+  const admin=await f.register('book_admin'),user=await f.register('book_reader');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  const form=new FormData();
+  for(const [name,value] of Object.entries({latinName:'Drosera ordensis',title:'植物图鉴',sourceKind:'book',sourceDetail:'第 12 至 19 页'}))form.set(name,value);
+  const created=await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:form});
+  const {id}=await created.json();
+  const source={materialId:id,url:'https://example.org/book.pdf#page=12'};
+  const jsonArgs=(data,method='POST')=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  assert.equal((await f.request('api/admin/material-sources',{...jsonArgs(source),cookie:user.cookie})).status,403);
+  assert.equal((await f.request('api/admin/material-sources',{...jsonArgs(source),cookie:admin.cookie})).status,200);
+  const {threadId,turnId}=await(await f.request('api/identify',{method:'POST',cookie:user.cookie,body:f.form({plantName:'ordensis'})})).json();
+  assert.match(prompts[1][1].content[0].text,/书籍记载叶柄密毛/);
+  assert.equal(prompts[1][1].content[3].image_url.url,'data:image/jpeg;base64,'+photo.toString('base64'));
+  const gallery=await(await f.request('api/ask/images?'+new URLSearchParams({threadId,turnId}),{cookie:user.cookie})).json();
+  const figures=gallery.images.filter(item=>item.src.includes('/book-image/'));
+  assert.equal(figures.length,1);
+  assert.equal(figures[0].source,'https://example.org/book.pdf#page=13');
+  const path=figures[0].src.slice('/plant-id/'.length);
+  assert.equal((await f.request(path)).status,401);
+  const frame=await f.request(path,{cookie:user.cookie});
+  assert.deepEqual(Buffer.from(await frame.arrayBuffer()),photo);
+  const chat=await f.request('api/ask',{...jsonArgs({threadId,turnId,apiKey:'test-library-key',question:'这种茅膏菜有哪些特征？'}),cookie:user.cookie});
+  assert.equal(chat.status,200);
+  const {text,sources}=await chat.json();
+  assert.doesNotMatch(text,/\*|截图|screen\.png/);
+  assert.match(text,/叶柄密毛/);
+  assert.ok(sources.some(item=>item.url===source.url));
+  assert.equal((await f.request('api/admin/material-sources',{...jsonArgs(source,'DELETE'),cookie:admin.cookie})).status,200);
+  assert.equal((await f.request(path,{cookie:user.cookie})).status,404);
  }finally{await f.close()}
 });

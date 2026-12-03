@@ -51,13 +51,16 @@ function loadReferences(){
    image.alt=photo.scientificName+' 参考图';
    image.loading='lazy';
    image.addEventListener('error',()=>{image.remove();caption.prepend('图片暂时无法加载。 ')},{once:true});
-   image.src='/plant-id/api/reference-image/'+encodeURIComponent(photo.id);
+   image.src=photo.src||'/plant-id/api/reference-image/'+encodeURIComponent(photo.id);
    link.append(image);
-   const source=el('a','查看 iNaturalist 原始观察');
+   const source=el('a',photo.src?'查看书籍出处':'查看图片出处');
    source.href=photo.source;source.target='_blank';source.rel='noopener noreferrer';
-   const license=el('a',photo.license);
-   license.href=photo.licenseUrl;license.target='_blank';license.rel='noopener noreferrer';
-   caption.append('参考图 · '+photo.scientificName+' · '+photo.attribution+' · ',license,' · ',source);
+   caption.append('参考图 · '+photo.scientificName+' · '+photo.attribution+' · ',source);
+   if(photo.license&&photo.licenseUrl){
+    const license=el('a',photo.license);
+    license.href=photo.licenseUrl;license.target='_blank';license.rel='noopener noreferrer';
+    caption.append(' · ',license);
+   }
    figure.replaceChildren(link,caption);
   }).catch(()=>{if(figure.isConnected)showStatus('参考图暂时无法加载。')})
     .finally(()=>{activeReferences--;loadReferences()});
@@ -122,24 +125,20 @@ function candidateMaterials(candidate,card){
    if(item.sourceDetail)entry.append(el('p',item.sourceDetail,'muted'));
    const links=el('div',undefined,'variety-links');
    const attachments=el('details');
-   attachments.append(el('summary','附件（'+item.attachments.length+'）'));
+   const documents=item.attachments.filter(file=>!file.image);
+   attachments.append(el('summary','附件（'+documents.length+'）'));
    const addLink=(parent,label,url)=>{
     const link=el('a',label);
     link.href=url;link.target='_blank';link.rel='noopener noreferrer';
     parent.append(link);
    };
    if(item.link)addLink(links,'查看来源',item.link);
-   for(const file of item.attachments){
+   for(const file of documents){
     const row=el('div',undefined,'material-entry');
-    if(file.image){
-     const image=el('img');
-     image.src=file.file;image.alt=file.filename;image.loading='lazy';
-     row.append(image);
-    }
     addLink(row,file.filename,file.file);
     attachments.append(row);
    }
-   if(item.attachments.length)entry.append(attachments);
+   if(documents.length)entry.append(attachments);
    for(const source of item.learned||[]){
     const details=el('details',undefined,'material-entry');
     details.append(el('summary','模型整理 · '+new URL(source.url).hostname),el('p',source.note));

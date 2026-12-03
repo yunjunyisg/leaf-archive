@@ -22,6 +22,9 @@ import {createSourceCatalog} from './source-catalog.mjs';
 import {readPublicSource,sourceUrl} from './material-sources.mjs';
 const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
 const fail=(message,status=400,code)=>Object.assign(Error(message),{status,code});
+const plainReply=text=>text.replace(/!\[[^\]\n]*\]\([^\n]*?\)/g,'')
+ .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g,'$1')
+ .replace(/^[ \t]*(?:#{1,6}|[-+*])\s+/gm,'').replace(/[∗＊*]/g,'').trim();
 const turnRound=(previous,stored)=>Number.isSafeInteger(stored)&&stored>previous?stored:previous+1;
 const positive=(value,fallback)=>{const n=Number(value??fallback);if(!Number.isInteger(n)||n<1||n>100000)throw Error('识别限额配置无效');return n};
 async function body(request,limit){const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0,parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw fail('提交内容过大，请减少照片或文字',413)}parts.push(value)}}finally{reader.releaseLock()}return Buffer.concat(parts)}
@@ -113,28 +116,21 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(!images.length||images.length>=3)return null;
   const taxa=[...new Set(names.filter(Boolean))];
   if(taxa.length!==1)return null;
-  const photo=localPhotos(taxa[0])[0];
-  if(!photo)return null;
-  const bytes=readFileSync(new URL('./public'+photo.src.slice('/plant-id'.length),import.meta.url));
-  return bytes.length<=10*1024*1024-images.reduce((sum,image)=>sum+image.bytes.length,0)?
-   {name:taxa[0],mime:'image/jpeg',bytes}:null;
+  const book=materials.bookPhotos(taxa[0])[0];
+  const local=localPhotos(taxa[0])[0];
+  const stored=book&&materials.bookImage(book.id);
+  const bytes=stored?Buffer.from(stored.bytes):local?readFileSync(new URL('./public'+local.src.slice('/plant-id'.length),import.meta.url)):null;
+  return bytes&&bytes.length<=10*1024*1024-images.reduce((sum,image)=>sum+image.bytes.length,0)?
+   {name:taxa[0],mime:stored?.mime||'image/jpeg',bytes}:null;
  }
  const publicResources=new Map();
- async function plantGallery(name,rank,signal,timeout=3500,label=''){
-  const uploaded=materials.matches([name,label]).flatMap(item=>item.attachments.filter(file=>file.image).map(file=>({
-   id:file.id,src:file.file,source:item.link||file.file,scientificName:item.taxon,attribution:item.title,
-  }))).slice(0,4);
-  const local=[...uploaded,...localPhotos(name)].slice(0,4);
-  const deadline=AbortSignal.any([signal,AbortSignal.timeout(timeout)]);
+ async function plantGallery(name,rank,signal){
+  const photos=[...materials.bookPhotos(name),...localPhotos(name)].slice(0,4);
+  const deadline=AbortSignal.any([signal,AbortSignal.timeout(3500)]);
   try{
    const result=await references.gallery(name,rank,deadline);
-   const pictures=new Map();
-   for(const photo of [...local,...result.photos]){
-    const key=photo.src?.startsWith('/plant-id/api/material-file/')||/^\d+$/.test(photo.id||'')?photo.id:decodeURIComponent(photo.source);
-    if(!pictures.has(key))pictures.set(key,photo);
-   }
-   return {photos:[...pictures.values()].slice(0,4),reading:result.reading,unavailable:false};
-  }catch{return {photos:local,unavailable:!local.length}}
+   return {photos,reading:result.reading,unavailable:false};
+  }catch{return {photos,unavailable:!photos.length}}
  }
  function selectionFrom(params){
   return {threadId:params.get('threadId'),turnId:params.get('turnId'),
@@ -261,7 +257,11 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    const input=await readJson();
    if(!recordId(input.materialId)||typeof input.url!=='string'||input.url.length>2048)throw fail('资料编号或链接格式无效');
    let source;
-   try{source=sourceUrl(input.url).href}catch{throw fail('请输入可公开访问的 HTTP 或 HTTPS 来源链接')}
+   try{
+    const parsed=sourceUrl(input.url),page=new URL(input.url).hash.match(/^#page=([1-9]\d{0,5})$/);
+    if(page)parsed.hash='page='+page[1];
+    source=parsed.href;
+   }catch{throw fail('请输入可公开访问的 HTTP 或 HTTPS 来源链接')}
    authorizeLibrary();
    if(request.method==='DELETE'){
     materials.removeSource(input.materialId,source);
@@ -275,13 +275,13 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    try{
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(95000)]);
     let content;
-    try{content=await materialSourceReader(source,signal)}
+    try{content=await materialSourceReader(source,signal,{book:material.sourceKind==='book'})}
     catch(error){if(error.status)throw error;throw fail('来源暂时无法读取，请检查链接是否公开可访问',422)}
     const note=await summarizeMaterial({config,taxon:material.taxon,...content,signal,fetchImpl});
     signal.throwIfAborted();
     authorizeLibrary();
     if(materials.get(input.materialId)?.taxon!==material.taxon)throw fail('植物名称已变化，请重新整理来源',409);
-    materials.addSource(input.materialId,source,note);
+    materials.addSource(input.materialId,source,typeof note==='string'?note:note.note,note.figures);
     return json({ok:true,warnings:content.warnings||[]});
    }finally{learning=false}
   }
@@ -315,6 +315,12 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    const names=url.searchParams.getAll('name');
    if(names.length>2||names.some(name=>name.length>150))throw fail('植物名称过长或数量过多');
    return json({items:materials.matches(names)});
+  }
+  if(path.startsWith('api/book-image/')&&request.method==='GET'){
+   limit('book-image:'+user.id,100,60000);
+   const id=path.slice('api/book-image/'.length),photo=recordId(id)&&materials.bookImage(id);
+   if(!photo)return json({error:'图片不存在'},404);
+   return new Response(photo.bytes,{headers:{'Content-Type':photo.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   }
   if(path.startsWith('api/material-file/')&&request.method==='GET'){
    limit('material-file:'+user.id,100,60000);
@@ -376,13 +382,13 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    limit('ask-images:'+user.id,20,60000);
    const {saved,plant,rank,subject}=questionRecord(user.id,selectionFrom(url.searchParams));
    const matched=findKnowledge(plant,rank),name=matched?.name||plant;
-   const gallery=await plantGallery(name,matched?.rank||rank,request.signal,5500,subject.label);
+   const photos=[...materials.bookPhotos(name),...localPhotos(name)].slice(0,4);
    if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
    const threadId=url.searchParams.get('threadId');
    if(!askTurn.get(threadId,user.id,saved.id,saved.id))throw fail('这条识别记录已不存在',404,'ask_record_missing');
-   const text=gallery.photos.length?'找到 '+gallery.photos.length+' 张「'+subject.label+'」的参考图片。':gallery.unavailable?
-    '图片来源暂时无法访问，请稍后重试。':'本次没有查到学名匹配、可在站内展示的公开图片。';
-   return json({text,images:gallery.photos});
+   const text=photos.length?'找到 '+photos.length+' 张「'+subject.label+'」的参考图片。':
+    '本次没有查到学名匹配、可在对话中展示的植物参考图。';
+   return json({text,images:photos});
   }
   if(path==='api/ask'&&request.method==='POST'){
    if(!dshAvailable)throw fail('植物问答的 DSH 运行时尚未安装，请联系管理员',503);
@@ -417,7 +423,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const taxonomyName=matched?.name||plant;
     const [fresh,gallery]=await Promise.all([
      plantSources(taxonomyName,request.signal),
-     plantGallery(taxonomyName,matched?.rank||rank,request.signal,3500,subject.label),
+     plantGallery(taxonomyName,matched?.rank||rank,request.signal),
     ]);
     const specific=localFacts(taxonomyName);
     const evidence=[...specific,...fresh.filter(item=>!specific.some(fact=>fact.kind===item.kind))];
@@ -455,16 +461,20 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      '本次核对到的资料：\n'+evidence.map(item=>item.title+'：'+item.text).join('\n'):knowledge.length?
      '本次核对到的名录记录：'+knowledge.map(item=>item.name+(item.family?'（'+item.family+'）':'')).join('、')+'。专题资料仍待核对。':
      '本次未找到可核对的物种资料。';
-    return json({text,model:result.model,provider:route.label,truncated:!genericDenial&&result.truncated,
+    return json({text:plainReply(text),model:result.model,provider:route.label,truncated:!genericDenial&&result.truncated,
      savedKey:Boolean(sealed||!verified&&rememberKey&&submittedKey!==undefined),sources,
-     ...(focus==='appearance'?{images:gallery.photos}:{})});
+     ...((focus==='appearance'||/外观|外表|长什么样|形态|辨别|区分/.test(question))?{images:gallery.photos}:{})});
    }finally{asking=false}
   }
   if(path==='api/reference'&&request.method==='GET'){
    limit('reference:'+user.id,120,60000);
    const name=url.searchParams.get('name')||'',rank=url.searchParams.get('rank')||'';
    if(rank.length>80)throw fail('分类层级过长');
-   try{return json(await references.lookup(name,rank,request.signal))}
+   try{
+    const book=materials.bookPhotos(name)[0];
+    if(book)return json({photo:book});
+    return json(await references.lookup(name,rank,request.signal));
+   }
    catch{throw fail('参考图暂时无法加载',503)}
   }
   const referenceImage=/^api\/reference-image\/((?:wm-)?\d{1,16})$/.exec(path);

@@ -8,6 +8,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {imageMime} from './materials.mjs';
+import {readPdfBook} from './book-source.mjs';
 
 const execute=promisify(execFile),MiB=1024*1024;
 const failure=message=>Object.assign(Error(message),{status:422});
@@ -45,7 +46,7 @@ async function fetchSource(input,signal,limit,redirects=3){
  }
  if(response.statusCode!==200){response.destroy();throw failure('来源返回 HTTP '+response.statusCode)}
  const type=String(response.headers['content-type']||'').toLowerCase();
- const maximum=Math.min(limit,type.startsWith('video/')?12*MiB:2*MiB);
+ const maximum=Math.min(limit,type.startsWith('video/')||type.includes('application/pdf')||url.pathname.toLowerCase().endsWith('.pdf')?12*MiB:2*MiB);
  if(Number(response.headers['content-length'])>maximum){response.destroy();throw failure('来源内容超过导入体积限制')}
  const chunks=[];
  let size=0;
@@ -102,9 +103,11 @@ async function videoFrames(bytes,signal){
  }finally{await rm(folder,{recursive:true,force:true})}
 }
 
-export async function readPublicSource(url,signal){
+export async function readPublicSource(url,signal,{book=false}={}){
  const deadline=AbortSignal.any([signal,AbortSignal.timeout(22000)]);
  const first=await fetchSource(url,deadline,12*MiB);
+ const page=Number(new URL(url).hash.match(/^#page=(\d{1,6})$/)?.[1]||1);
+ if(first.bytes.subarray(0,5).toString()==='%PDF-')return readPdfBook(first.bytes,page,deadline);
  const images=[],warnings=[];
  let text='',video=false;
  async function absorb(resource,track=false){
@@ -132,5 +135,5 @@ export async function readPublicSource(url,signal){
  }else if(first.type.startsWith('text/'))text=first.bytes.toString('utf8').slice(0,18000);
  else await absorb(first);
  if(!text.trim()&&!images.length)throw failure('来源中没有可读取的文字、照片或视频画面');
- return {text,images,video,warnings};
+ return {text,images,video,warnings,book};
 }

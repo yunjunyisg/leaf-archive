@@ -102,6 +102,13 @@ export function createMaterials(sql,now){
   material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
   url TEXT NOT NULL, note TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(material_id,url)
  );
+ CREATE TABLE IF NOT EXISTS library_book_figures(
+  id TEXT PRIMARY KEY, material_id TEXT NOT NULL, url TEXT NOT NULL, taxon_key TEXT NOT NULL,
+  page INTEGER, mime TEXT NOT NULL, bytes BLOB NOT NULL,
+  FOREIGN KEY(material_id,url) REFERENCES library_learned_sources(material_id,url) ON DELETE CASCADE
+ );
+ CREATE INDEX IF NOT EXISTS library_book_figure_taxon ON library_book_figures(taxon_key);
+ CREATE INDEX IF NOT EXISTS library_book_figure_source ON library_book_figures(material_id,url);
  CREATE TABLE IF NOT EXISTS library_edit_requests(
   id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
@@ -135,6 +142,13 @@ export function createMaterials(sql,now){
  const learned=sql.prepare('SELECT url,note FROM library_learned_sources WHERE material_id=? ORDER BY created DESC,url LIMIT 40');
  const saveSource=sql.prepare(`INSERT INTO library_learned_sources VALUES (?,?,?,?)
   ON CONFLICT(material_id,url) DO UPDATE SET note=excluded.note,created=excluded.created`);
+ const dropFigures=sql.prepare('DELETE FROM library_book_figures WHERE material_id=? AND url=?');
+ const addFigure=sql.prepare('INSERT INTO library_book_figures VALUES (?,?,?,?,?,?,?)');
+ const bookFigures=sql.prepare(`SELECT f.id,f.url,f.page,m.title,m.taxon FROM library_book_figures f
+  JOIN library_materials m ON m.id=f.material_id AND m.taxon_key=f.taxon_key
+  WHERE f.taxon_key=? ORDER BY f.rowid DESC LIMIT 4`);
+ const figure=sql.prepare(`SELECT f.mime,f.bytes FROM library_book_figures f
+  JOIN library_materials m ON m.id=f.material_id AND m.taxon_key=f.taxon_key WHERE f.id=?`);
  const dropSource=sql.prepare('DELETE FROM library_learned_sources WHERE material_id=? AND url=?');
  const findRequest=sql.prepare('SELECT * FROM library_edit_requests WHERE id=?');
  const pending=sql.prepare(`SELECT r.id,r.material_id,r.changes,r.reason,r.created,u.username,m.title,m.note,m.link
@@ -188,13 +202,30 @@ export function createMaterials(sql,now){
  }
  return {
   isAdmin:owner=>Boolean(owner&&admin.get(owner)),
-  get:id=>current.get(id),
-  addSource(id,url,note){
-   if(!current.get(id))throw fail('资料不存在',404);
-   const existing=learned.all(id);
-   if(existing.length>=40&&!existing.some(item=>item.url===url))throw fail('每条资料可保存 40 个已整理来源',409);
-   saveSource.run(id,url,note,now());
+  get:id=>{const row=current.get(id);return row?{...row,sourceKind:sourceLabel.get(id)?.kind||''}:null},
+  addSource(id,url,note,figures=[]){
+   atomic(()=>{
+    const row=current.get(id);
+    if(!row)throw fail('资料不存在',404);
+    const existing=learned.all(id);
+    if(existing.length>=40&&!existing.some(item=>item.url===url))throw fail('每条资料可保存 40 个已整理来源',409);
+    saveSource.run(id,url,note,now());
+    dropFigures.run(id,url);
+    for(const image of figures.slice(0,3)){
+     if(image.bytes.length>2*MiB||!['image/jpeg','image/png'].includes(image.mime)||imageMime(image.bytes)!==image.mime)continue;
+     addFigure.run(randomUUID(),id,url,key(row.taxon),image.page||null,image.mime,image.bytes);
+    }
+   });
   },
+  bookPhotos(name){
+   if(!name)return [];
+   return bookFigures.all(key(name)).map(row=>({
+    id:row.id,src:'/plant-id/api/book-image/'+row.id,
+    source:row.page?row.url.split('#')[0]+'#page='+row.page:row.url,
+    scientificName:row.taxon,attribution:row.title+(row.page?' · PDF 第 '+row.page+' 页':''),
+   }));
+  },
+  bookImage:id=>figure.get(id),
   removeSource(id,url){
    atomic(()=>{
     const row=current.get(id);
