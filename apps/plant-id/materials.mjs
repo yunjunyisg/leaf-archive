@@ -223,7 +223,7 @@ export function createMaterials(sql,now){
    if(!name)return [];
    return bookFigures.all(key(name)).map(row=>({
     id:row.id,src:'/plant-id/api/book-image/'+row.id,
-    source:row.page?row.url.split('#')[0]+'#page='+row.page:row.url,
+    source:/^https?:\/\//i.test(row.url)?(row.page?row.url.split('#')[0]+'#page='+row.page:row.url):'',
     scientificName:row.taxon,attribution:row.title+(row.page?' · PDF 第 '+row.page+' 页':''),
    }));
   },
@@ -286,6 +286,7 @@ export function createMaterials(sql,now){
   },
   async save(form,authorize,id){
    const item=readMaterial(form),file=await readAttachment(form);
+   const pendingBookUpload=item.sourceKind==='book'&&form.get('pendingBookUpload')==='1';
    const removals=new Set(form.getAll('removeAttachment'));
    if([...removals].some(value=>typeof value!=='string'||!/^[a-f0-9-]{36}$/.test(value)))throw fail('附件编号无效');
    authorize();
@@ -293,7 +294,7 @@ export function createMaterials(sql,now){
     const row=id?current.get(id):null;
     if(id&&!row)throw fail('资料不存在',404);
    const kept=row&&!item.note&&!item.link&&!file&&attachments(row).some(file=>!removals.has(file.id));
-    if(!item.note&&!item.link&&!item.sourceDetail&&!file&&!kept&&!(row&&learned.all(id).length))throw fail('请填写正文、出处、链接或上传附件');
+    if(!item.note&&!item.link&&!item.sourceDetail&&!file&&!kept&&!pendingBookUpload&&!(row&&learned.all(id).length))throw fail('请填写正文、出处、链接或上传附件');
     const materialId=id||randomUUID();
     if(row){
      update.run(key(item.taxon),item.taxon,item.title,item.note,item.link,id);

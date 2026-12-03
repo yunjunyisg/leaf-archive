@@ -1,8 +1,9 @@
 import http from 'node:http';
 import {Readable} from 'node:stream';
 import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync,readFileSync,chmodSync,realpathSync,existsSync} from 'node:fs';
-import {join} from 'node:path';
+import {mkdirSync,readFileSync,readdirSync,chmodSync,realpathSync,existsSync,rmSync} from 'node:fs';
+import {open,rm,statfs,mkdir} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
 import {randomBytes,randomUUID,createHash,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
@@ -22,6 +23,8 @@ import {createBookIndex} from './book-index.mjs';
 import {createSourceCatalog} from './source-catalog.mjs';
 import {readPublicSource,sourceUrl} from './material-sources.mjs';
 const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
+const bookUploadLimit=1024*1024*1024,bookUploadChunkLimit=4*1024*1024;
+const uploadUrl=value=>typeof value==='string'&&/^upload:\/\/[a-f0-9-]{36}\/[^#\s]+$/i.test(value);
 const fail=(message,status=400,code)=>Object.assign(Error(message),{status,code});
 const plainReply=text=>text.replace(/!\[[^\]\n]*\]\([^\n]*?\)/g,'')
  .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g,'$1')
@@ -71,7 +74,22 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const recordId=value=>typeof value==='string'&&/^[a-f0-9-]{36}$/.test(value);
  const observations=createObservations(sql,now);
  const materials=createMaterials(sql,now);
- const books=createBookIndex(sql,{materials,config,fetchImpl,now,download:bookDownloader});
+ const bookUploadDirectory=join(dataDirectory,'book-uploads');
+ const books=createBookIndex(sql,{materials,config,fetchImpl,now,download:bookDownloader,uploadDirectory:bookUploadDirectory});
+ if(existsSync(bookUploadDirectory)){
+  const activeBookUploads=books.activeUploadDirs();
+  for(const entry of readdirSync(bookUploadDirectory,{withFileTypes:true})){
+   const full=resolve(bookUploadDirectory,entry.name);
+   if(!activeBookUploads.has(full))rmSync(full,{recursive:true,force:true});
+  }
+ }
+ const bookUploads=new Map();
+ const dropBookUpload=id=>{
+  const session=bookUploads.get(id);
+  if(!session)return;
+  bookUploads.delete(id);
+  void rm(session.dir,{recursive:true,force:true}).catch(()=>{});
+ };
  const materialEvidenceFor=names=>[...books.evidence(names),...materials.evidence(names)].slice(0,8);
  const sourceCatalog=createSourceCatalog(sql);
  function questionRecord(owner,{threadId,turnId=null,candidateIndex}){
@@ -259,17 +277,105 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    authorizeLibrary();
    return json({items:books.recent()});
   }
+  if(path==='api/admin/book-uploads'){
+   authorizeLibrary();
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   limit('book-upload-init:'+user.id,30,60000);
+   const input=await readJson();
+   if(!recordId(input.materialId))throw fail('书籍资料编号无效');
+   const material=materials.get(input.materialId);
+   if(!material)throw fail('书籍资料不存在',404);
+   if(material.sourceKind!=='book')throw fail('仅支持在书籍导入中上传整本 PDF');
+   const rawName=typeof input.filename==='string'?input.filename.trim():'';
+   if(!rawName||rawName.length>180||!/\.pdf$/i.test(rawName))throw fail('请选择扩展名为 .pdf 的书籍文件');
+   if(!Number.isSafeInteger(input.size)||input.size<=0)throw fail('书籍 PDF 文件不能为空');
+   if(input.size>bookUploadLimit)throw fail('书籍 PDF 文件不能超过 1 GiB',413);
+   await mkdir(bookUploadDirectory,{recursive:true,mode:0o700});
+   const disk=await statfs(bookUploadDirectory);
+   if(disk.bavail*disk.bsize<input.size)throw fail('服务器临时存储空间不足，无法上传这份 PDF',507);
+   for(const [id,item] of bookUploads)if(!item.busy&&now()-item.created>6*3600*1000)dropBookUpload(id);
+   if(bookUploads.size>=8)throw fail('当前上传任务过多，请稍后重试',429);
+   authorizeLibrary();
+   const uploadId=randomUUID(),dir=join(bookUploadDirectory,uploadId),file=join(dir,'book.pdf');
+   await mkdir(dir,{recursive:true,mode:0o700});
+   const filename=rawName.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(-120)||'book.pdf';
+   bookUploads.set(uploadId,{id:uploadId,owner:user.id,materialId:input.materialId,filename,size:input.size,received:0,dir,file,busy:false,created:now()});
+   return json({uploadId,chunkSize:bookUploadChunkLimit},201);
+  }
+  const bookUploadMatch=/^api\/admin\/book-uploads\/([a-f0-9-]{36})(?:\/(complete))?$/.exec(path);
+  if(bookUploadMatch){
+   authorizeLibrary();
+   const [,uploadId,action]=bookUploadMatch;
+   const session=bookUploads.get(uploadId);
+   if(!session)throw fail('上传会话不存在或已过期',404);
+   if(session.owner!==user.id)throw fail('无权操作此上传任务',403);
+   if(!action&&request.method==='DELETE'){
+    if(session.busy)throw fail('当前分片正在写入，请稍后取消',409);
+    dropBookUpload(uploadId);
+    return json({ok:true});
+   }
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   if(action==='complete'){
+    if(session.busy)throw fail('分片正在写入，请稍候',409);
+    if(session.received!==session.size)throw fail('书籍文件尚未上传完整');
+    if(!materials.get(session.materialId)){dropBookUpload(uploadId);throw fail('书籍资料已删除',404)}
+    let signature;
+    const handle=await open(session.file,'r');
+    try{
+     signature=Buffer.alloc(5);
+     await handle.read(signature,0,5,0);
+    }finally{await handle.close()}
+    if(signature.toString()!=='%PDF-'){dropBookUpload(uploadId);throw fail('上传的文件不是有效的 PDF',422)}
+    bookUploads.delete(uploadId);
+    const sourceKey='upload://'+session.id+'/'+encodeURIComponent(session.filename);
+    return json({queued:true,id:books.enqueueFile(session.materialId,sourceKey,session.file)},202);
+   }
+   if(session.busy)throw fail('请按顺序上传分片',409);
+   const offset=Number(url.searchParams.get('offset'));
+   if(!Number.isSafeInteger(offset)||offset<0)throw fail('分片偏移无效');
+   if(offset!==session.received)throw fail('分片顺序不一致，请重新上传',409);
+   session.busy=true;
+   try{
+    const chunk=await body(request,bookUploadChunkLimit);
+    if(account(request)?.id!==user.id||!materials.isAdmin(user.id))throw fail('登录已失效，请重新登录',401);
+    if(bookUploads.get(uploadId)!==session)throw fail('上传会话已结束',404);
+    if(!chunk.length)throw fail('分片数据为空');
+    if(session.received+chunk.length>session.size||session.received+chunk.length>bookUploadLimit){
+     dropBookUpload(uploadId);
+     throw fail('上传文件超出声明大小或 1 GiB 上限',413);
+    }
+    if(offset===0&&(chunk.length<5||chunk.subarray(0,5).toString()!=='%PDF-')){
+     dropBookUpload(uploadId);
+     throw fail('上传的文件不是有效的 PDF',422);
+    }
+    const disk=await statfs(session.dir);
+    if(disk.bavail*disk.bsize<chunk.length){dropBookUpload(uploadId);throw fail('服务器临时存储空间不足，无法继续上传',507)}
+    try{
+     const handle=await open(session.file,offset===0?'w':'a',0o600);
+     try{await handle.writeFile(chunk)}finally{await handle.close()}
+    }catch(error){
+     if(error.code==='ENOSPC'||error.code==='EDQUOT'){dropBookUpload(uploadId);throw fail('服务器临时存储空间不足，无法继续上传',507)}
+     throw error;
+    }
+    session.received+=chunk.length;
+    session.created=now();
+    return json({received:session.received,size:session.size});
+   }finally{session.busy=false}
+  }
   if(path==='api/admin/material-sources'){
    authorizeLibrary();
    if(!['POST','DELETE'].includes(request.method))throw fail('不支持此操作',405);
    const input=await readJson();
    if(!recordId(input.materialId)||typeof input.url!=='string'||input.url.length>2048)throw fail('资料编号或链接格式无效');
    let source;
-   try{
-    const parsed=sourceUrl(input.url),page=new URL(input.url).hash.match(/^#page=([1-9]\d{0,5})$/);
-    if(page)parsed.hash='page='+page[1];
-    source=parsed.href;
-   }catch{throw fail('请输入可公开访问的 HTTP 或 HTTPS 来源链接')}
+   if(request.method==='DELETE'&&uploadUrl(input.url))source=input.url;
+   else{
+    try{
+     const parsed=sourceUrl(input.url),page=new URL(input.url).hash.match(/^#page=([1-9]\d{0,5})$/);
+     if(page)parsed.hash='page='+page[1];
+     source=parsed.href;
+    }catch{throw fail('请输入可公开访问的 HTTP 或 HTTPS 来源链接')}
+   }
    authorizeLibrary();
    if(request.method==='DELETE'){
     materials.removeSource(input.materialId,source);
@@ -323,6 +429,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    }
    if(!recordId(id))throw fail('资料编号无效');
    if(!materials.remove(id))throw fail('资料不存在',404);
+   for(const [uploadId,session] of bookUploads)if(session.materialId===id&&!session.busy)dropBookUpload(uploadId);
    return json({ok:true});
   }
   if(path==='api/materials'&&request.method==='GET'){
@@ -618,7 +725,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   }
   return json({error:'接口不存在'},404);
  }
- return {sql,async fetch(request,options){try{return await route(request,options)}catch(error){return json({error:error.status?error.message:'服务暂时无法完成操作，请稍后重试',...(error.status&&error.code?{code:error.code}:{})},error.status||500)}},close(){books.close();sql.close()}};
+ return {sql,async fetch(request,options){try{return await route(request,options)}catch(error){return json({error:error.status?error.message:'服务暂时无法完成操作，请稍后重试',...(error.status&&error.code?{code:error.code}:{})},error.status||500)}},close(){for(const id of [...bookUploads.keys()])dropBookUpload(id);books.close();sql.close()}};
 }
 export function listen(app,{origin,port=3110,host='127.0.0.1'}={}){
  const server=http.createServer(async(req,res)=>{const abort=new AbortController();res.on('close',()=>{if(!res.writableEnded)abort.abort()});try{const request=new Request(new URL(req.url,origin),{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),signal:abort.signal});const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);const response=await app.fetch(request,{ip:local?(req.headers['x-real-ip']||req.socket.remoteAddress):req.socket.remoteAddress});res.writeHead(response.status,Object.fromEntries(response.headers));if(response.body)Readable.fromWeb(response.body).pipe(res);else res.end()}catch{res.writeHead(500);res.end('请求失败')}});server.requestTimeout=120000;server.headersTimeout=15000;server.listen(port,host);return server;

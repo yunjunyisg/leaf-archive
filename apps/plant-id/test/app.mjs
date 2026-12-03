@@ -828,3 +828,91 @@ test('a full PDF import indexes the thousandth page and supplies page citations 
   assert.equal(f.app.sql.prepare('SELECT count(*) AS n FROM library_book_pages').get().n,0);
  }finally{await f.close()}
 });
+
+test('admin book page supports chunked local PDF uploads up to 1 GiB without a plant name',async t=>{
+ if(spawnSync('/usr/bin/pdftotext',['-v']).error||spawnSync('/usr/bin/pdfinfo',['-v']).error){
+  t.skip('This test needs Poppler');return;
+ }
+ const count=4,objects=['<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Count '+count+' /Kids ['+Array.from({length:count},(_,i)=>(4+i*2)+' 0 R').join(' ')+'] >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+ for(let i=0;i<count;i++){
+  const text=i===2?'Drosera ordensis  grows along sandy creeks':'General botanical foreword '+(i+1);
+  const stream='BT /F1 12 Tf 30 200 Td ('+text+') Tj ET';
+  objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>',
+   '<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');
+ }
+ let pdfText='%PDF-1.4\n';
+ const offsets=['0000000000 65535 f \n'];
+ for(const [i,object] of objects.entries()){
+  offsets.push(String(pdfText.length).padStart(10,'0')+' 00000 n \n');
+  pdfText+=(i+1)+' 0 obj\n'+object+'\nendobj\n';
+ }
+ const xref=pdfText.length;
+ pdfText+='xref\n0 '+offsets.length+'\n'+offsets.join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const pdfBytes=Buffer.from(pdfText,'utf8');
+ const f=await fixture({
+  referenceFetch:async()=>Response.json({results:[]}),
+  dshAnswer:async({evidence})=>{
+   assert.ok(evidence.some(item=>item.title.includes('PDF 第 3 页')&&item.text.includes('sandy creeks')));
+   return {text:'书籍第3页记载生于沙质溪流边。',model:'test'};
+  },
+ });
+ try{
+  const admin=await f.register('book_upload_admin'),reader=await f.register('book_upload_reader');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  assert.equal((await f.request('admin/books',{cookie:reader.cookie})).status,403);
+  assert.equal((await f.request('admin/books',{cookie:admin.cookie})).status,200);
+  const plantForm=new FormData();
+  plantForm.set('latinName','Drosera ordensis');plantForm.set('title','普通植物资料');plantForm.set('note','普通正文');
+  assert.equal((await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:plantForm})).status,201);
+  const bookForm=new FormData();
+  bookForm.set('title','食虫植物全书');bookForm.set('sourceKind','book');bookForm.set('pendingBookUpload','1');
+  const created=await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:bookForm});
+  assert.equal(created.status,201);
+  const {id:bookId}=await created.json();
+  const plantsList=await(await f.request('api/admin/materials',{cookie:admin.cookie})).json();
+  const booksList=await(await f.request('api/admin/materials?kind=book',{cookie:admin.cookie})).json();
+  assert.equal(plantsList.items.length,1);
+  assert.equal(booksList.items.length,1);
+  assert.equal(booksList.items[0].title,'食虫植物全书');
+  const init=(body,cookie=admin.cookie,headers={})=>f.request('api/admin/book-uploads',{
+   method:'POST',cookie,headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),
+  });
+  assert.equal((await init({materialId:bookId,filename:'flora.pdf',size:pdfBytes.length},reader.cookie)).status,403);
+  assert.equal((await init({materialId:bookId,filename:'flora.pdf',size:pdfBytes.length},admin.cookie,{Origin:'https://other.example'})).status,403);
+  assert.equal((await init({materialId:bookId,filename:'flora.txt',size:100})).status,400);
+  assert.equal((await init({materialId:bookId,filename:'huge.pdf',size:1024*1024*1024+1})).status,413);
+  const badInit=await(await init({materialId:bookId,filename:'bad.pdf',size:12})).json();
+  assert.equal((await f.request('api/admin/book-uploads/'+badInit.uploadId+'?offset=0',{method:'POST',cookie:admin.cookie,body:Buffer.from('NOT_A_PDF___')})).status,422);
+  const cancelInit=await(await init({materialId:bookId,filename:'cancel.pdf',size:20})).json();
+  assert.equal((await f.request('api/admin/book-uploads/'+cancelInit.uploadId+'?offset=0',{method:'POST',cookie:admin.cookie,body:Buffer.from('%PDF-1.4\n')})).status,200);
+  assert.equal((await f.request('api/admin/book-uploads/'+cancelInit.uploadId,{method:'DELETE',cookie:admin.cookie})).status,200);
+  const okInit=await(await init({materialId:bookId,filename:'Drosera Flora.pdf',size:pdfBytes.length})).json();
+  assert.equal(okInit.chunkSize,4*1024*1024);
+  const split=Math.floor(pdfBytes.length/2);
+  assert.equal((await f.request('api/admin/book-uploads/'+okInit.uploadId+'?offset=5',{method:'POST',cookie:admin.cookie,body:pdfBytes.subarray(0,split)})).status,409);
+  assert.equal((await f.request('api/admin/book-uploads/'+okInit.uploadId+'?offset=0',{method:'POST',cookie:admin.cookie,body:pdfBytes.subarray(0,split)})).status,200);
+  assert.equal((await f.request('api/admin/book-uploads/'+okInit.uploadId+'?offset='+split,{method:'POST',cookie:admin.cookie,body:pdfBytes.subarray(split)})).status,200);
+  const completed=await f.request('api/admin/book-uploads/'+okInit.uploadId+'/complete',{method:'POST',cookie:admin.cookie});
+  assert.equal(completed.status,202);
+  let job;
+  for(let i=0;i<200;i++){
+   [job]=(await(await f.request('api/admin/book-imports',{cookie:admin.cookie})).json()).items;
+   if(['ready','failed'].includes(job.status))break;
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.equal(job.status,'ready',job.message);
+  assert.equal(job.total,count);assert.equal(job.readable,count);
+  assert.equal((await readdir(f.directory+'/book-uploads')).length,0);
+  const identified=await f.request('api/identify',{method:'POST',cookie:reader.cookie,body:f.form({plantName:'ordensis'})});
+  assert.equal(identified.status,200);
+  assert.match(f.calls[0].body.messages[1].content[0].text,/PDF 第 3 页/);
+  assert.match(f.calls[0].body.messages[1].content[0].text,/sandy creeks/);
+  const {threadId,turnId}=await identified.json();
+  const asked=await(await f.request('api/ask',{method:'POST',cookie:reader.cookie,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({threadId,turnId,apiKey:'test-library-key',question:'Drosera ordensis 生长在哪里？'})})).json();
+  assert.match(asked.text,/沙质溪流/);
+  assert.ok(asked.sources.every(item=>/^https?:\/\//i.test(item.url)));
+ }finally{await f.close()}
+});

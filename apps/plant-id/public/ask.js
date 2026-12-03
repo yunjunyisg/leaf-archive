@@ -224,10 +224,14 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
    });
    image.src=photo.src;
    if(!await ready)return null;
-   const figure=document.createElement('figure'),caption=document.createElement('figcaption'),source=document.createElement('a');
-   source.href=photo.source;source.textContent=photo.attribution;
-   source.target='_blank';source.rel='noopener noreferrer';
-   caption.append(photo.scientificName+' · ',source);
+   const figure=document.createElement('figure'),caption=document.createElement('figcaption');
+   caption.append(photo.scientificName+' · ');
+   if(photo.source){
+    const source=document.createElement('a');
+    source.href=photo.source;source.textContent=photo.attribution;
+    source.target='_blank';source.rel='noopener noreferrer';
+    caption.append(source);
+   }else caption.append(photo.attribution);
    if(photo.license&&photo.licenseUrl){
     const license=document.createElement('a');
     license.href=photo.licenseUrl;license.textContent=photo.license;license.target='_blank';license.rel='noopener noreferrer';

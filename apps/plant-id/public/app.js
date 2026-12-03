@@ -141,8 +141,10 @@ function candidateMaterials(candidate,card){
    if(documents.length)entry.append(attachments);
    for(const source of item.learned||[]){
     const details=el('details',undefined,'material-entry');
-    details.append(el('summary','模型整理 · '+new URL(source.url).hostname),el('p',source.note));
-    addLink(details,'查看来源',source.url);
+    const http=/^https?:\/\//i.test(source.url);
+    const label=http?new URL(source.url).hostname:'本地上传书籍';
+    details.append(el('summary','模型整理 · '+label),el('p',source.note));
+    if(http)addLink(details,'查看来源',source.url);
     entry.append(details);
    }
    const edit=el('button','建议修改','subtle');
