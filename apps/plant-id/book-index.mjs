@@ -59,13 +59,16 @@ export function createBookIndex(sql,{materials,config,fetchImpl,now,download=dow
  }
  async function process(job,controller){
   let folder;
-  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(20*60*1000)]);
+  const downloadSignal=AbortSignal.any([controller.signal,AbortSignal.timeout(2*60*60*1000)]);
+  let signal=downloadSignal;
   try{
    status.run('reading','正在下载或读取',job.id);
    clearPages.run(job.id);
    folder=await mkdtemp(join(tmpdir(),'plant-full-book-'));
    const file=join(folder,'book.pdf');
-   await download(job.url,file,signal);
+   await download(job.url,file,downloadSignal);
+   ensure(job.id,downloadSignal);
+   signal=AbortSignal.any([controller.signal,AbortSignal.timeout(45*60*1000)]);
    ensure(job.id,signal);
    await indexPdfPages(file,{
     signal,start:total=>start.run(total,job.id),
@@ -105,7 +108,10 @@ export function createBookIndex(sql,{materials,config,fetchImpl,now,download=dow
   }catch(error){
    if(!closed&&byId.get(job.id)){
     clearPages.run(job.id);
-    status.run('failed',error.status?error.message:'导入未完成，请确认链接可直接下载 PDF 后重试',job.id);
+    const message=signal.reason?.name==='TimeoutError'?
+     (signal===downloadSignal?'PDF 下载超过 2 小时，请检查来源后重试':'PDF 索引超过 45 分钟，请检查文件后重试'):
+     error.status?error.message:'导入未完成，请确认链接可直接下载 PDF 后重试';
+    status.run('failed',message,job.id);
    }
   }finally{if(folder)await rm(folder,{recursive:true,force:true})}
  }

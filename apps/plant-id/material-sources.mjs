@@ -4,9 +4,9 @@ import {lookup} from 'node:dns/promises';
 import {isIPv4} from 'node:net';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,statfs,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 import {createWriteStream} from 'node:fs';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
@@ -52,15 +52,26 @@ async function openSource(input,signal,redirects=3){
 }
 
 export async function downloadBook(url,path,signal){
+ const disk=await statfs(dirname(path));
+ const available=disk.bavail*disk.bsize;
+ const limit=1024*MiB;
  const {response}=await openSource(url,signal);
- const limit=256*MiB;
- if(Number(response.headers['content-length'])>limit){response.destroy();throw failure('PDF 超过 256 MiB')}
+ const announced=Number(response.headers['content-length']);
+ if(announced>limit){response.destroy();throw failure('PDF 超过 1 GiB')}
+ if(announced>available){response.destroy();throw failure('服务器临时存储空间不足，无法下载这份 PDF')}
+ response.setTimeout(90000,()=>response.destroy(failure('PDF 下载长时间未收到数据，请重试')));
  let size=0;
  const count=new Transform({transform(chunk,_encoding,callback){
   size+=chunk.length;
-  callback(size>limit?failure('PDF 超过 256 MiB'):null,chunk);
+  if(size>limit)return callback(failure('PDF 超过 1 GiB'));
+  if(size>available)return callback(failure('服务器临时存储空间不足，无法下载这份 PDF'));
+  callback(null,chunk);
  }});
- await pipeline(response,count,createWriteStream(path,{flags:'wx',mode:0o600}),{signal});
+ try{await pipeline(response,count,createWriteStream(path,{flags:'wx',mode:0o600}),{signal})}
+ catch(error){
+  if(error.code==='ENOSPC'||error.code==='EDQUOT')throw failure('服务器临时存储空间不足，无法下载这份 PDF');
+  throw error;
+ }
 }
 
 async function fetchSource(input,signal,limit){
