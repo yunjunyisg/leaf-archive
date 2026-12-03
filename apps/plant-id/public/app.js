@@ -119,6 +119,7 @@ function candidateMaterials(candidate,card){
    const entry=el('div',undefined,'material-entry');
    entry.append(el('strong',item.title));
    if(item.note)entry.append(el('p',item.note));
+   if(item.sourceDetail)entry.append(el('p',item.sourceDetail,'muted'));
    const links=el('div',undefined,'variety-links');
    const attachments=el('details');
    attachments.append(el('summary','附件（'+item.attachments.length+'）'));

@@ -602,7 +602,7 @@ test('player corrections need approval and imported media is grounded in adminis
   const created=await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:form});
   const {id}=await created.json();
   assert.equal(created.status,201);
-  const lookup=async()=>(await(await f.request('api/materials?name=Taraxacum',{cookie:player.cookie})).json()).items[0];
+  const lookup=async()=>(await(await f.request('api/materials?name=Taraxacum',{cookie:player.cookie})).json()).items.find(item=>item.id===id);
   const send=(path,cookie,data)=>f.request(path,{method:'POST',cookie,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const propose=async note=>{
    const revision=(await lookup()).revision;
@@ -626,7 +626,19 @@ test('player corrections need approval and imported media is grounded in adminis
   assert.equal((await source('broken')).status,422);
   assert.equal((await source('photo')).status,200);
   assert.equal((await source('video.mp4')).status,200);
-  assert.equal((await lookup()).learned.length,2);
+  const imported=await send('api/admin/material-sources',admin.cookie,{materialId:id,url:'https://v.douyin.com/example'});
+  assert.equal(imported.status,200);
+  assert.equal((await f.request('admin/sources',{cookie:player.cookie})).status,403);
+  assert.equal((await f.request('admin/sources',{cookie:admin.cookie})).status,200);
+  assert.equal((await f.request('api/admin/source-catalog',{cookie:player.cookie})).status,403);
+  const book=new FormData();
+  for(const [key,value] of Object.entries({latinName:'Taraxacum',title:'植物志摘录',sourceKind:'book',sourceDetail:'植物志 · 第 40 页'}))book.set(key,value);
+  assert.equal((await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:book})).status,201);
+  const catalog=async category=>(await(await f.request('api/admin/source-catalog?'+new URLSearchParams({category}),{cookie:admin.cookie})).json());
+  assert.ok((await catalog('iNaturalist')).items.some(item=>item.mode.includes('实时查询')));
+  assert.equal((await catalog('抖音')).items[0].url,'https://v.douyin.com/example');
+  assert.equal((await catalog('书籍')).items[0].detail,'植物志 · 第 40 页');
+  assert.equal((await lookup()).learned.length,3);
   assert.equal(modelInputs[1][1].content[1].image_url.url,'data:image/png;base64,'+image.toString('base64'));
   assert.match(modelInputs[1][1].content[0].text,/"videoFrames":true/);
   const result=await f.request('api/identify',{method:'POST',cookie:player.cookie,body:f.form({plantName:'Taraxacum'})});

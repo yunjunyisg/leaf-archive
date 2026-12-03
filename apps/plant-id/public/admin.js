@@ -4,9 +4,10 @@ const list=$('#materials-list'),listStatus=$('#list-status');
 const previous=$('#previous-page'),next=$('#next-page');
 const pageSize=30;
 const learned=$('#learned-sources');
-const reviewsPage=location.pathname.endsWith('/reviews');
-$(reviewsPage?'#admin-reviews':'#admin-library').hidden=false;
-$(reviewsPage?'#admin-reviews-nav':'#admin-materials-nav').setAttribute('aria-current','page');
+const section=location.pathname.split('/').at(-1);
+const pageKey=['reviews','sources'].includes(section)?section:'materials';
+$(pageKey==='materials'?'#admin-library':'#admin-'+pageKey).hidden=false;
+$('#admin-'+pageKey+'-nav').setAttribute('aria-current','page');
 const jsonOptions=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 let offset=0,loadId=0,editingId=null,pendingFiles=[];
 const cancel=$("#cancel-material-edit"),existing=$("#existing-attachments");
@@ -97,7 +98,7 @@ function beginEdit(item){
  form.elements.chineseName.value=item.chineseName||(/^[\p{Script=Han}]/u.test(legacyName)?legacyName:'');
  form.elements.latinName.value=item.latinName||(form.elements.chineseName.value?'':legacyName);
  form.elements.aliases.value=item.aliases.join('、');
- for(const name of ['title','link','note'])form.elements[name].value=item[name];
+ for(const name of ['title','link','note','sourceKind','sourceDetail'])form.elements[name].value=item[name];
  for(const file of item.attachments){
   const row=el('div',undefined,'material-edit-attachment');
   const label=el('label'),remove=el('input');
@@ -246,5 +247,42 @@ async function loadReviews(offset=reviewOffset,message=''){
 }
 reviewPrev.onclick=()=>loadReviews(reviewOffset-pageSize);
 reviewNext.onclick=()=>loadReviews(reviewOffset+pageSize);
-if(reviewsPage)loadReviews();
+const categories=$('#source-category'),sourceList=$('#source-results'),sourceStatus=$('#source-status');
+const sourcePrev=$('#source-prev'),sourceNext=$('#source-next');
+let sourceOffset=0,sourceRequest=0;
+async function loadSources(category=categories.value,offset=0){
+ const id=++sourceRequest;
+ sourcePrev.disabled=true;sourceNext.disabled=true;
+ try{
+  const params=new URLSearchParams({category,offset});
+  const data=await api('?'+params,undefined,'source-catalog');
+  if(id!==sourceRequest)return;
+  if(!category&&data.categories.length)category=data.categories[0].name;
+  if(!params.get('category')&&category)return await loadSources(category);
+  sourceOffset=offset;
+  categories.replaceChildren();
+  for(const item of data.categories){
+   const option=el('option',item.name+'（'+item.count+'）');
+   option.value=item.name;
+   categories.append(option);
+  }
+  categories.value=category;
+  sourceList.replaceChildren();
+  sourceStatus.textContent=data.items.length?'':'此分类暂无资料。';
+  sourcePrev.hidden=offset===0;sourceNext.hidden=!data.more;
+  for(const item of data.items){
+   const row=el('article',undefined,'material-entry');
+   row.append(el('h3',item.title),el('p',[item.taxon,item.mode].filter(Boolean).join(' · '),'muted'));
+   if(item.detail)row.append(el('p',item.detail));
+   if(item.url)row.append(materialLink('查看出处',item.url));
+   sourceList.append(row);
+  }
+ }catch(error){if(id===sourceRequest)sourceStatus.textContent=error.message}
+ finally{if(id===sourceRequest){sourcePrev.disabled=false;sourceNext.disabled=false}}
+}
+categories.onchange=()=>loadSources();
+sourcePrev.onclick=()=>loadSources(categories.value,sourceOffset-pageSize);
+sourceNext.onclick=()=>loadSources(categories.value,sourceOffset+pageSize);
+if(pageKey==='reviews')loadReviews();
+else if(pageKey==='sources')loadSources();
 else load();

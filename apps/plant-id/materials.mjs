@@ -45,7 +45,9 @@ function readMaterial(form){
   link=url.href;
  }
  if(!taxon||!title)throw fail('请至少填写一种植物名称，并填写资料标题');
- return {taxon:findKnowledge(taxon)?.name||taxon,names,title,note,link};
+ const sourceKind=value(form,'sourceKind',20),sourceDetail=value(form,'sourceDetail',300);
+ if(sourceKind&&sourceKind!=='book')throw fail('来源类型无效');
+ return {taxon:findKnowledge(taxon)?.name||taxon,names,title,note,link,sourceKind,sourceDetail};
 }
 
 async function readAttachment(form){
@@ -93,6 +95,9 @@ export function createMaterials(sql,now){
   filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, attachment BLOB NOT NULL, excerpt TEXT NOT NULL
  );
  CREATE INDEX IF NOT EXISTS library_material_attachments_parent ON library_material_attachments(material_id);
+ CREATE TABLE IF NOT EXISTS library_source_labels(
+  material_id TEXT PRIMARY KEY REFERENCES library_materials(id) ON DELETE CASCADE,kind TEXT NOT NULL,detail TEXT NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS library_learned_sources(
   material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
   url TEXT NOT NULL, note TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(material_id,url)
@@ -125,6 +130,8 @@ export function createMaterials(sql,now){
  const remove=sql.prepare('DELETE FROM library_materials WHERE id=?');
  const insert=sql.prepare('INSERT INTO library_materials VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
  const insertName=sql.prepare('INSERT INTO library_material_names VALUES (?,?,?,?,?)');
+ const sourceLabel=sql.prepare("SELECT kind,detail FROM library_source_labels WHERE material_id=?");
+ const setSourceLabel=sql.prepare("INSERT OR REPLACE INTO library_source_labels VALUES (?,?,?)");
  const learned=sql.prepare('SELECT url,note FROM library_learned_sources WHERE material_id=? ORDER BY created DESC,url LIMIT 40');
  const saveSource=sql.prepare(`INSERT INTO library_learned_sources VALUES (?,?,?,?)
   ON CONFLICT(material_id,url) DO UPDATE SET note=excluded.note,created=excluded.created`);
@@ -146,11 +153,11 @@ export function createMaterials(sql,now){
   return entries.map(({id,filename,mime,size})=>({id,filename,size,file:filePath(id),image:mime.startsWith('image/')}));
  }
  function expose({mime,...row}){
-  const names=readNames.all(row.id),files=attachments({...row,mime}),first=files[0];
+  const names=readNames.all(row.id),files=attachments({...row,mime}),first=files[0],label=sourceLabel.get(row.id);
   return {...row,chineseName:names.find(name=>name.kind==='chineseName')?.name||'',
    latinName:names.find(name=>name.kind==='latinName')?.name||'',
    aliases:names.filter(name=>name.kind==='alias').map(name=>name.name),
-   learned:learned.all(row.id),revision:revision(row),attachments:files,filename:first?.filename||'',
+   sourceKind:label?.kind||'',sourceDetail:label?.detail||'',learned:learned.all(row.id),revision:revision(row),attachments:files,filename:first?.filename||'',
    size:first?.size||0,file:first?.file||null,image:first?.image||false};
  }
  function saveNames(id,names){
@@ -192,7 +199,7 @@ export function createMaterials(sql,now){
    atomic(()=>{
     const row=current.get(id);
     if(!row||!Number(dropSource.run(id,url).changes))throw fail('来源不存在',404);
-    if(!row.note&&!row.link&&!attachments(row).length&&!learned.all(id).length)throw fail('请至少保留正文、来源或附件',409);
+    if(!row.note&&!row.link&&!sourceLabel.get(id)?.detail&&!attachments(row).length&&!learned.all(id).length)throw fail('请至少保留正文、来源或附件',409);
    });
   },
   requestEdit(id,owner,input){
@@ -234,7 +241,7 @@ export function createMaterials(sql,now){
      const row=current.get(request.material_id);
      if(revision(row)!==request.base_revision)throw fail('资料已变化，请驳回并让玩家重新提交',409);
      const edited={...row,...JSON.parse(request.changes)};
-     if(!edited.note&&!edited.link&&!attachments(row).length&&!learned.all(row.id).length)throw fail('请至少保留正文、来源或附件',409);
+     if(!edited.note&&!edited.link&&!sourceLabel.get(row.id)?.detail&&!attachments(row).length&&!learned.all(row.id).length)throw fail('请至少保留正文、来源或附件',409);
      applyEdits.run(edited.title,edited.note,edited.link,row.id);
     }
     decide.run(approve?'approved':'rejected',now(),id);
@@ -253,7 +260,7 @@ export function createMaterials(sql,now){
     const row=id?current.get(id):null;
     if(id&&!row)throw fail('资料不存在',404);
    const kept=row&&!item.note&&!item.link&&!file&&attachments(row).some(file=>!removals.has(file.id));
-    if(!item.note&&!item.link&&!file&&!kept&&!(row&&learned.all(id).length))throw fail('请填写正文、添加链接或保留至少一个附件');
+    if(!item.note&&!item.link&&!item.sourceDetail&&!file&&!kept&&!(row&&learned.all(id).length))throw fail('请填写正文、出处、链接或上传附件');
     const materialId=id||randomUUID();
     if(row){
      update.run(key(item.taxon),item.taxon,item.title,item.note,item.link,id);
@@ -263,6 +270,7 @@ export function createMaterials(sql,now){
      }
     }else insert.run(materialId,key(item.taxon),item.taxon,item.title,item.note,item.link,'','',0,null,'',now());
     saveNames(materialId,item.names);
+    if(!row||form.has('sourceKind')||form.has('sourceDetail'))setSourceLabel.run(materialId,item.sourceKind,item.sourceDetail);
     if(file)saveAttachment(id?randomUUID():materialId,materialId,file);
     return materialId;
    });
