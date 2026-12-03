@@ -16,10 +16,10 @@
 识植助手客户端启动后进入 `https://gloriouscarnivorousplants.top/plant-id/`。请使用识植助手自己的账号。客户端需联网，功能和页面布局随服务器上的识植助手版本更新。浏览器打开根域名可选择两个应用。升级服务器后，重新打开客户端即可加载新版页面。
 
 - 安卓 10 或更新版本使用 `PlantId-Android-1.0.2.apk`。
-  安卓 1.0.2 修正了书籍上传的文件选择器。遇到手机把 PDF 标记为其他类型时，仍可选择文件并按内容验证。 [安卓安装包](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-android-v1.0.2)
+  安卓 1.0.2 修正了书籍上传的文件选择器。遇到手机把 PDF 标记为其他类型时，仍可选择文件并按内容验证。
 - Windows 10/11 64 位使用 `PlantId-Windows-x64-1.0.1.exe`。
 
-[客户端安装包下载](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-apps-v1.0.1)
+[Windows 安装包下载](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-apps-v1.0.1)
 
 
 ## 一、下载并安装独立服务
