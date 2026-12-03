@@ -78,4 +78,16 @@
 <a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
 
 </nav>
+<dialog id="material-suggestion">
+ <form id="material-suggestion-form">
+  <div class="dialog-heading"><h2>建议修改资料</h2><button type="button" class="subtle" id="material-suggestion-close">关闭</button></div>
+  <p id="material-suggestion-title"></p>
+  <label class="field">建议标题<input name="title" maxlength="150" placeholder="保持原样可留空"></label>
+  <label class="field">建议替换的正文<textarea name="note" rows="4" maxlength="6000" placeholder="填入修改后应显示的完整正文，保持原样可留空"></textarea></label>
+  <label class="field">建议来源链接<input name="link" type="url" maxlength="2048" placeholder="保持原样可留空"></label>
+  <label class="field">修改理由或出处<textarea name="reason" maxlength="1000" rows="2" required></textarea></label>
+  <p id="material-suggestion-status" role="status"></p>
+  <button class="button" type="submit">提交审核</button>
+ </form>
+</dialog>
 </body></html>

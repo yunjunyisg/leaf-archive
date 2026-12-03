@@ -11,7 +11,7 @@ $('#history-memory').onclick=()=>plantQuestion.openLibrary();
 const resumeLink=$('#resume-identification');
 const pageUrl=new URL(location.href);
 if(!viewingHistory&&pageUrl.hash==='#history-list')location.replace('/plant-id/history');
-function clearPrivate(){plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.user=null;$('#library-admin-link').hidden=true;state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#account-dialog').close();$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
+function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.user=null;$('#library-admin-link').hidden=true;state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#account-dialog').close();$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
 async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&data.user?.id!==state.user.id)clearPrivate();state.user=data.user;$('#library-admin-link').hidden=!data.isLibraryAdmin;plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);savedResultLimit=data.historyLimit??10;state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
@@ -76,6 +76,36 @@ function candidateReference(candidate){
  return figure;
 }
 
+const suggestionDialog=$('#material-suggestion'),suggestionForm=$('#material-suggestion-form');
+const suggestionStatus=$('#material-suggestion-status');
+let materialToEdit;
+$('#material-suggestion-close').onclick=()=>suggestionDialog.close();
+suggestionDialog.addEventListener('close',()=>{materialToEdit=null;suggestionForm.reset()});
+function suggestMaterial(item){
+ materialToEdit=item;
+ suggestionForm.reset();
+ $('#material-suggestion-title').textContent=item.title;
+ suggestionStatus.textContent='';
+ suggestionDialog.showModal();
+}
+suggestionForm.onsubmit=async event=>{
+ event.preventDefault();
+ const item=materialToEdit;
+ if(!item)return;
+ const values=new FormData(suggestionForm),data={materialId:item.id,revision:item.revision,reason:values.get('reason')};
+ for(const field of ['title','note','link'])if(values.get(field).trim())data[field]=values.get(field);
+ if(Object.keys(data).length===3){suggestionStatus.textContent='请填写至少一项修改内容。';return}
+ const submit=suggestionForm.querySelector('[type=submit]');
+ submit.disabled=true;
+ try{
+  await api('material-edits',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  if(materialToEdit!==item)return;
+  suggestionForm.reset();
+  suggestionStatus.textContent='已提交，管理员批准后生效。';
+ }catch(error){if(materialToEdit===item)suggestionStatus.textContent=error.message}
+ finally{submit.disabled=false}
+};
+
 function candidateMaterials(candidate,card){
  const names=[candidate.knowledge?.name||candidate.scientificName,candidate.name].filter(Boolean);
  if(!names.length)return;
@@ -109,6 +139,15 @@ function candidateMaterials(candidate,card){
     attachments.append(row);
    }
    if(item.attachments.length)entry.append(attachments);
+   for(const source of item.learned||[]){
+    const details=el('details',undefined,'material-entry');
+    details.append(el('summary','模型整理 · '+new URL(source.url).hostname),el('p',source.note));
+    addLink(details,'查看来源',source.url);
+    entry.append(details);
+   }
+   const edit=el('button','建议修改','subtle');
+   edit.type='button';edit.onclick=()=>suggestMaterial(item);
+   links.append(edit);
    entry.append(links);panel.append(entry);
   }
   card.append(panel);

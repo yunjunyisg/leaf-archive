@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {findKnowledge,reviewPlantNames} from '../knowledge.mjs';
 const origin='https://gloriouscarnivorousplants.top',answer={summary:'可能是蒲公英属，需要核对叶片。',observations:{visible:['黄色头状花序'],described:[],uncertain:['叶片未拍清']},candidates:[{name:'蒲公英属',scientificName:'Taraxacum',rank:'属',probability:65,evidence:['黄色花序'],distinguish:['核对叶片和总苞']}],otherProbability:35,followUp:['补拍基生叶与总苞的近照']},image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');
-async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
+async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,materialSourceReader:overrides.materialSourceReader,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
 test('independent accounts, scoped sessions and separate history; actual image bytes reach the mainland vision endpoint',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const r=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()});assert.equal(r.status,200);const data=await r.json();assert.equal(data.answer.candidates[0].name,'蒲公英属');assert.equal(data.remaining,undefined);assert.equal(f.calls[0].url,'https://open.bigmodel.cn/api/paas/v4/chat/completions');assert.equal(f.calls[0].body.model,'glm-4.6v-flash');assert.deepEqual(f.calls[0].body.messages[1].content[1].image_url,{url:'data:image/png;base64,'+image.toString('base64')});assert.equal(f.calls[0].body.thinking.type,'disabled');assert.deepEqual((await (await f.request('api/threads',{cookie:b.cookie})).json()).threads,[]);for(const method of ['GET','DELETE'])assert.equal((await f.request('api/threads/'+data.threadId,{method,cookie:b.cookie})).status,404);assert.equal((await f.request('api/threads',{cookie:'leaf_session=forged'})).status,401);assert.ok((await readdir(f.directory)).every(name=>name.startsWith('plant-id.sqlite')));const session=await f.request('api/session',{cookie:a.cookie});assert.equal((await session.json()).provider,'智谱开放平台');const logout=await f.request('api/logout',{method:'POST',cookie:a.cookie});assert.match(logout.headers.get('Set-Cookie'),/Path=\/plant-id\/; HttpOnly; SameSite=Strict; Secure/);assert.equal((await f.request('api/threads',{cookie:a.cookie})).status,401)}finally{await f.close()}});
 test('follow-up uses only the selected owner history; deleting a thread does not delete another app or other accounts',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const data=await(await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()})).json();assert.equal((await f.request('api/identify',{method:'POST',cookie:b.cookie,body:f.form({threadId:data.threadId})})).status,404);const next=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({threadId:data.threadId,text:'叶缘有锯齿',images:[]})});assert.equal(next.status,200);assert.match(f.calls[1].body.messages[1].content[0].text,/蒲公英属/);assert.equal(f.calls[1].body.messages[1].content.length,1);const turns=(await(await f.request('api/threads/'+data.threadId,{cookie:a.cookie})).json()).turns;assert.equal(turns.length,2);assert.equal((await f.request('api/threads/'+data.threadId,{method:'DELETE',cookie:a.cookie})).status,200);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns').get().n,0);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM users').get().n,2)}finally{await f.close()}});
 test('origin, consent, malformed images and empty input fail before any paid request',async()=>{const f=await fixture();try{const a=await f.register();assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form(),headers:{Origin:'https://other.example'}})).status,403);for(const form of [f.form({consent:'no'}),f.form({images:[Buffer.from('not an image')]}),f.form({images:[],text:''}),f.form({images:[image,image,image,image]})])assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:form})).status,400);assert.equal(f.calls.length,0)}finally{await f.close()}});
@@ -571,5 +571,66 @@ test('library edits preserve existing attachments and support appending without 
   assert.equal((await f.request(endpoint,{method:'DELETE',cookie:admin.cookie})).status,200);
   assert.equal((await getFile(id)).status,404);
   assert.equal((await getFile(ids[1])).status,404);
+ }finally{await f.close()}
+});
+
+test('player corrections need approval and imported media is grounded in administrator sources',async()=>{
+ const {publicIPv4}=await import('../material-sources.mjs');
+ for(const ip of ['127.0.0.1','10.1.0.1','169.254.169.254','100.100.100.200','172.17.0.1','192.168.1.100','::1'])assert.equal(publicIPv4(ip),false);
+ assert.equal(publicIPv4('8.8.8.8'),true);
+ const modelInputs=[];
+ const f=await fixture({
+  materialSourceReader:async url=>{
+   if(url.endsWith('/broken'))throw Error('unreachable');
+   return {text:'公开形态说明',images:[{mime:'image/png',bytes:image}],video:url.endsWith('.mp4'),warnings:[]};
+  },
+  fetchImpl:async(_url,options)=>{
+   const {messages}=JSON.parse(options.body);
+   modelInputs.push(messages);
+   const content=messages[0].content.startsWith('把已提供')?'整理资料：总苞片有两层。':JSON.stringify(answer);
+   return Response.json({choices:[{message:{content}}]});
+  },
+ });
+ try{
+  const admin=await f.register('review_admin'),player=await f.register('review_player');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  const adminPage=await f.request('admin/reviews',{cookie:player.cookie});
+  assert.equal(adminPage.status,403);
+  assert.equal((await f.request('admin/reviews',{cookie:admin.cookie})).status,200);
+  const form=new FormData();
+  for(const [key,value] of Object.entries({latinName:'Taraxacum',title:'植物资料',note:'原有正文'}))form.set(key,value);
+  const created=await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:form});
+  const {id}=await created.json();
+  assert.equal(created.status,201);
+  const lookup=async()=>(await(await f.request('api/materials?name=Taraxacum',{cookie:player.cookie})).json()).items[0];
+  const send=(path,cookie,data)=>f.request(path,{method:'POST',cookie,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const propose=async note=>{
+   const revision=(await lookup()).revision;
+   const result=await send('api/material-edits',player.cookie,{materialId:id,revision,note,reason:'核对了来源'});
+   assert.equal(result.status,201);
+   return (await result.json()).id;
+  };
+  const first=await propose('更正后的正文'),stale=await propose('旧版本上的第二个建议');
+  assert.equal((await lookup()).note,'原有正文');
+  const review=(request,decision,cookie=admin.cookie)=>send('api/admin/material-edits',cookie,{id:request,decision});
+  assert.equal((await review(first,'approve',player.cookie)).status,403);
+  assert.equal((await review(first,'approve')).status,200);
+  assert.equal((await lookup()).note,'更正后的正文');
+  assert.equal((await review(stale,'approve')).status,409);
+  assert.equal((await review(stale,'reject')).status,200);
+  assert.equal((await review(first,'approve')).status,409);
+  const finished=(await(await f.request('api/material-edits',{cookie:player.cookie})).json()).items;
+  assert.deepEqual(new Set(finished.map(item=>item.status)),new Set(['approved','rejected']));
+  const source=(path,cookie=admin.cookie)=>send('api/admin/material-sources',cookie,{materialId:id,url:'https://example.org/'+path});
+  assert.equal((await source('photo',player.cookie)).status,403);
+  assert.equal((await source('broken')).status,422);
+  assert.equal((await source('photo')).status,200);
+  assert.equal((await source('video.mp4')).status,200);
+  assert.equal((await lookup()).learned.length,2);
+  assert.equal(modelInputs[1][1].content[1].image_url.url,'data:image/png;base64,'+image.toString('base64'));
+  assert.match(modelInputs[1][1].content[0].text,/"videoFrames":true/);
+  const result=await f.request('api/identify',{method:'POST',cookie:player.cookie,body:f.form({plantName:'Taraxacum'})});
+  assert.equal(result.status,200);
+  assert.match(modelInputs.at(-1)[1].content[0].text,/总苞片有两层/);
  }finally{await f.close()}
 });

@@ -3,6 +3,11 @@ const form=$('#material-form'),submit=$('#publish-material'),status=$('#upload-s
 const list=$('#materials-list'),listStatus=$('#list-status');
 const previous=$('#previous-page'),next=$('#next-page');
 const pageSize=30;
+const learned=$('#learned-sources');
+const reviewsPage=location.pathname.endsWith('/reviews');
+$(reviewsPage?'#admin-reviews':'#admin-library').hidden=false;
+$(reviewsPage?'#admin-reviews-nav':'#admin-materials-nav').setAttribute('aria-current','page');
+const jsonOptions=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 let offset=0,loadId=0,editingId=null,pendingFiles=[];
 const cancel=$("#cancel-material-edit"),existing=$("#existing-attachments");
 
@@ -12,8 +17,8 @@ function el(tag,value,className){
  if(className)node.className=className;
  return node;
 }
-async function api(query='',options){
- const response=await fetch('/plant-id/api/admin/materials'+query,options);
+async function api(query='',options,resource='materials'){
+ const response=await fetch('/plant-id/api/admin/'+resource+query,options);
  if(response.status===401){
   location.replace('/plant-id/');
   throw Error('登录已失效');
@@ -82,6 +87,7 @@ function editMode(id){
 function resetForm(){
  form.reset();
  existing.replaceChildren();
+ learned.replaceChildren();
  pendingFiles=[];
  editMode(null);
 }
@@ -101,9 +107,29 @@ function beginEdit(item){
   row.append(materialLink(file.filename,file.file),label);
   existing.append(row);
  }
+ renderSources(item);
  editMode(item.id);
  status.textContent='';
  form.elements.title.focus();
+}
+function renderSources(item){
+ learned.replaceChildren();
+ for(const source of item.learned||[]){
+  const details=el('details',undefined,'material-entry');
+  details.append(el('summary',new URL(source.url).hostname),materialLink('打开来源',source.url),el('p',source.note));
+  const remove=el('button','移除整理资料','subtle');
+  remove.type='button';
+  remove.onclick=async()=>{
+   if(submit.disabled)return;
+   remove.disabled=true;
+   try{
+    await api('',jsonOptions('DELETE',{materialId:item.id,url:source.url}),'material-sources');
+    details.remove();
+   }catch(error){status.textContent=error.message}
+   finally{remove.disabled=false}
+  };
+  details.append(remove);learned.append(details);
+ }
 }
 cancel.onclick=()=>{resetForm();status.textContent=''};
 form.elements.attachment.onchange=()=>{
@@ -119,6 +145,19 @@ form.onsubmit=async event=>{
   return;
  }
  if(pendingFiles.some(file=>file.size>5*1024*1024)){status.textContent='单个附件最多 5 MiB。';return}
+ const links=[...new Set(data.get('learnLinks').split(/\r?\n/).map(link=>link.trim()).filter(Boolean))];
+ if(links.length>10){status.textContent='每次最多整理 10 个链接，可随时再添加。';return}
+ for(const link of links){
+  let url;
+  try{url=new URL(link)}catch{}
+  if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password||link.length>2048){
+   status.textContent='请检查来源链接，每行填一个完整的网址。';return;
+  }
+ }
+ if(links.length&&!data.get('link').trim()&&!data.get('note').trim()&&!pendingFiles.length&&!editingId){
+  data.set('link',links[0]);form.elements.link.value=links[0];
+ }
+ data.delete('learnLinks');
  data.delete('attachment');
  if(pendingFiles.length)data.set('attachment',pendingFiles[0]);
  const wasEditing=Boolean(editingId);
@@ -138,12 +177,74 @@ form.onsubmit=async event=>{
    await api('?'+new URLSearchParams({id,append:'1'}),{method:'POST',body});
    pendingFiles.shift();
   }
+  const remaining=[],reports=[];
+  for(const [index,url] of links.entries()){
+   status.textContent='正在整理链接 '+(index+1)+' / '+links.length+'…';
+   try{
+    const {warnings}=await api('',jsonOptions('POST',{materialId:id,url}),'material-sources');
+    if(warnings.length)reports.push(new URL(url).hostname+'：'+warnings.join('、'));
+   }catch(error){
+    remaining.push(url);
+    reports.push(new URL(url).hostname+'：'+error.message);
+   }
+  }
+  if(remaining.length){
+   form.elements.learnLinks.value=remaining.join('\n');
+   status.textContent='基本资料已保存。'+(links.length-remaining.length)+' 个链接已整理，'+remaining.length+' 个链接待重试。'+reports.join('；');
+   await load(offset);
+   return;
+  }
   resetForm();
-  status.textContent=wasEditing?'修改已保存。':'资料已发布。';
+  status.textContent=links.length?'已保存，整理了 '+links.length+' 个来源。'+reports.join('；'):wasEditing?'修改已保存。':'资料已发布。';
   await load(wasEditing?offset:0);
  }catch(error){
   status.textContent=saved?'资料已保存，剩余 '+pendingFiles.length+' 份附件。'+error.message:error.message;
   if(saved)await load(offset);
  }finally{submit.disabled=false;cancel.disabled=false;form.elements.attachment.disabled=false}
 };
-load();
+const reviewStatus=$('#review-status'),queue=$('#review-queue');
+const reviewPrev=$('#review-prev'),reviewNext=$('#review-next');
+let reviewOffset=0;
+async function loadReviews(offset=reviewOffset,message=''){
+ reviewPrev.disabled=true;reviewNext.disabled=true;
+ try{
+  const {items,more}=await api('?offset='+offset,undefined,'material-edits');
+  if(!items.length&&offset)return await loadReviews(Math.max(0,offset-pageSize),message);
+  reviewOffset=offset;
+  reviewPrev.hidden=!offset;reviewNext.hidden=!more;
+  queue.replaceChildren();
+  reviewStatus.textContent=message||(!items.length?'暂无待审核的修改。':'');
+  for(const item of items){
+   const row=el('article',undefined,'material-entry');
+   row.append(el('h2',item.title),el('p','提交者 '+item.username,'muted'),el('p',item.reason));
+   for(const [key,title] of [['title','建议标题'],['note','建议正文'],['link','建议来源链接']]){
+    if(!Object.hasOwn(item.changes,key))continue;
+    const details=el('details');
+    details.open=true;
+    details.append(el('summary',title),el('p',item.changes[key]||'清空此项'));
+    if(item[key])details.append(el('p','当前内容：'+item[key],'muted'));
+    row.append(details);
+   }
+   const actions=el('div',undefined,'variety-links');
+   for(const [decision,label] of [['approve','批准修改'],['reject','驳回']]){
+    const button=el('button',label);
+    button.type='button';
+    button.onclick=async()=>{
+     for(const action of actions.children)action.disabled=true;
+     try{
+      await api('',jsonOptions('POST',{id:item.id,decision}),'material-edits');
+      await loadReviews(reviewOffset,decision==='approve'?'修改已批准并生效。':'修改已驳回。');
+     }catch(error){reviewStatus.textContent=error.message}
+     finally{for(const action of actions.children)action.disabled=false}
+    };
+    actions.append(button);
+   }
+   row.append(actions);queue.append(row);
+  }
+ }catch(error){reviewStatus.textContent=error.message}
+ finally{reviewPrev.disabled=false;reviewNext.disabled=false}
+}
+reviewPrev.onclick=()=>loadReviews(reviewOffset-pageSize);
+reviewNext.onclick=()=>loadReviews(reviewOffset+pageSize);
+if(reviewsPage)loadReviews();
+else load();

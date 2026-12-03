@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {randomBytes,randomUUID,createHash,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {identify,recognizeText,modelConfiguration} from './model.mjs';
+import {identify,recognizeText,modelConfiguration,summarizeMaterial} from './model.mjs';
 import {enrichIdentification,findKnowledge,knowledgeContext,reviewPlantNames} from './knowledge.mjs';
 import {createReferences} from './references.mjs';
 import {comparisonEntries,comparisonContext,attachComparisons} from './cultivar-comparison.mjs';
@@ -18,13 +18,14 @@ import {askProviderRegistry,publicAskProviders,routeForQuestion,validApiKey} fro
 import {knowledgeMcp,plantKnowledge} from './dsh/mcp.mjs';
 import {createArchiveTaxonomy} from './archive-taxonomy.mjs';
 import {createMaterials,imageMime,materialUploadLimit} from './materials.mjs';
+import {readPublicSource,sourceUrl} from './material-sources.mjs';
 const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
 const fail=(message,status=400,code)=>Object.assign(Error(message),{status,code});
 const turnRound=(previous,stored)=>Number.isSafeInteger(stored)&&stored>previous?stored:previous+1;
 const positive=(value,fallback)=>{const n=Number(value??fallback);if(!Number.isInteger(n)||n<1||n>100000)throw Error('识别限额配置无效');return n};
 async function body(request,limit){const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0,parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw fail('提交内容过大，请减少照片或文字',413)}parts.push(value)}}finally{reader.releaseLock()}return Buffer.concat(parts)}
 const filingFooter='<footer class="site-filing"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">蜀ICP备2026066760号</a></footer>';
-export function createPlantId({dataDirectory,origin='https://gloriouscarnivorousplants.top',env=process.env,fetchImpl=fetch,referenceFetch=fetch,now=Date.now,dshAnswer,archiveSocket}={}){
+export function createPlantId({dataDirectory,origin='https://gloriouscarnivorousplants.top',env=process.env,fetchImpl=fetch,referenceFetch=fetch,now=Date.now,dshAnswer,archiveSocket,materialSourceReader=readPublicSource}={}){
  const site=new URL(origin);if(site.origin!==origin||!['https:','http:'].includes(site.protocol)||site.protocol==='http:'&&!['localhost','127.0.0.1'].includes(site.hostname))throw Error('应用来源必须是 HTTPS 域名');
  const config=modelConfiguration(env),concurrency=positive(env.PLANT_ID_CONCURRENCY,2),secure=site.protocol==='https:',cookieName=secure?'__Secure-plant_id_session':'plant_id_session',cookie=value=>`${cookieName}=${value}; Path=${base}; HttpOnly; SameSite=Strict; ${secure?'Secure; ':''}Max-Age=${value?604800:0}`;
  if(!dataDirectory)throw Error('请配置独立应用的数据目录');mkdirSync(dataDirectory,{recursive:true,mode:0o700});chmodSync(dataDirectory,0o700);
@@ -55,7 +56,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const askProviders=askProviderRegistry(env);
  const askCredentials=createAskCredentials(sql,dataDirectory);
  const dshAvailable=Boolean(dshAnswer)||existsSync(join(dshDirectory,'node_modules/@deepseek-ai/dsh-sdk-client/package.json'));
- let asking=false,publishing=false;
+ let asking=false,publishing=false,learning=false;
  const historyLimit=10;
  const savedRounds=sql.prepare("SELECT json_extract(answer,'$.round') AS round FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid");
  const lastTurn=sql.prepare('SELECT id,description,answer FROM turns WHERE thread=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1');
@@ -102,6 +103,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
  const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
  files.set('admin',['admin.html','text/html; charset=utf-8']);
+ files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
  files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
  const publicResources=new Map();
@@ -149,7 +151,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    resource={content,etag:'"'+hash(content)+'"'};
    publicResources.set(key,resource);
   }
-  const headers={'Content-Type':type,'Cache-Control':path==='admin'?'private, no-store':'no-cache','ETag':resource.etag,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(html?{Vary:'User-Agent'}:{})};
+  const headers={'Content-Type':type,'Cache-Control':path.startsWith('admin')&&html?'private, no-store':'no-cache','ETag':resource.etag,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(html?{Vary:'User-Agent'}:{})};
   const validators=(request.headers.get('If-None-Match')||'').split(',').map(value=>value.trim().replace(/^W\//,''));
   if(validators.includes('*')||validators.includes(resource.etag))return new Response(null,{status:304,headers});
   return new Response(request.method==='HEAD'?null:resource.content,{headers});
@@ -162,7 +164,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(request.method==='GET'&&['ocr','ocr/','history/'].includes(path)){
    return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':base,'Cache-Control':'no-store'}});
   }
-  if(path==='admin'){
+  if(path==='admin'||path==='admin/reviews'){
    const user=account(request);
    if(!user)return new Response(null,{status:303,headers:{Location:base,'Cache-Control':'private, no-store'}});
    if(!materials.isAdmin(user.id))throw fail('此页面仅限识植助手管理员访问',403);
@@ -199,12 +201,72 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    }finally{authJobs--}
   }
   const user=account(request);if(!user)return json({error:'请先登录识植助手，植藏账号不能用于此应用'},401);
-  if(path==='api/admin/materials'){
-   function authorize(){
-    if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
-    if(!materials.isAdmin(user.id))throw fail('需要资料库管理员权限',403);
+  async function readJson(){
+   try{
+    const input=JSON.parse((await body(request,16384)).toString());
+    if(!input||typeof input!=='object'||Array.isArray(input))throw fail('请求格式无效');
+    return input;
+   }catch(error){if(error.status)throw error;throw fail('请求格式无效')}
+  }
+  function authorizeLibrary(){
+   if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
+   if(!materials.isAdmin(user.id))throw fail('需要资料库管理员权限',403);
+  }
+  if(path==='api/material-edits'){
+   if(request.method==='GET')return json({items:materials.myRequests(user.id)});
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   limit('material-edit:'+user.id,12,60000);
+   const input=await readJson();
+   if(!recordId(input.materialId))throw fail('资料编号无效');
+   if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
+   return json({id:materials.requestEdit(input.materialId,user.id,input)},201);
+  }
+  if(path==='api/admin/material-edits'){
+   authorizeLibrary();
+   if(request.method==='GET'){
+    const offset=Number(url.searchParams.get('offset')||0);
+    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
+    return json(materials.reviewQueue(offset));
    }
-   authorize();
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   const input=await readJson();
+   if(!recordId(input.id)||!['approve','reject'].includes(input.decision))throw fail('审核操作无效');
+   authorizeLibrary();
+   materials.review(input.id,input.decision==='approve');
+   return json({ok:true});
+  }
+  if(path==='api/admin/material-sources'){
+   authorizeLibrary();
+   if(!['POST','DELETE'].includes(request.method))throw fail('不支持此操作',405);
+   const input=await readJson();
+   if(!recordId(input.materialId)||typeof input.url!=='string'||input.url.length>2048)throw fail('资料编号或链接格式无效');
+   let source;
+   try{source=sourceUrl(input.url).href}catch{throw fail('请输入可公开访问的 HTTP 或 HTTPS 来源链接')}
+   authorizeLibrary();
+   if(request.method==='DELETE'){
+    materials.removeSource(input.materialId,source);
+    return json({ok:true});
+   }
+   if(!config.key)throw fail('请先配置视觉模型',503);
+   if(learning)throw fail('正在整理另一条来源，请稍后重试',429);
+   const material=materials.get(input.materialId);
+   if(!material)throw fail('资料不存在',404);
+   learning=true;
+   try{
+    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(95000)]);
+    let content;
+    try{content=await materialSourceReader(source,signal)}
+    catch(error){if(error.status)throw error;throw fail('来源暂时无法读取，请检查链接是否公开可访问',422)}
+    const note=await summarizeMaterial({config,taxon:material.taxon,...content,signal,fetchImpl});
+    signal.throwIfAborted();
+    authorizeLibrary();
+    if(materials.get(input.materialId)?.taxon!==material.taxon)throw fail('植物名称已变化，请重新整理来源',409);
+    materials.addSource(input.materialId,source,note);
+    return json({ok:true,warnings:content.warnings||[]});
+   }finally{learning=false}
+  }
+  if(path==='api/admin/materials'){
+   authorizeLibrary();
    if(request.method==='GET'){
     const offset=Number(url.searchParams.get('offset')||0);
     if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
@@ -221,8 +283,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      let form;
      try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
      catch{throw fail('请用资料表单提交内容')}
-     if(append)return json({id:await materials.append(id,form,authorize)},201);
-     return json({id:await materials.save(form,authorize,id)},id?200:201);
+     if(append)return json({id:await materials.append(id,form,authorizeLibrary)},201);
+     return json({id:await materials.save(form,authorizeLibrary,id)},id?200:201);
     }finally{publishing=false}
    }
    if(!recordId(id))throw fail('资料编号无效');

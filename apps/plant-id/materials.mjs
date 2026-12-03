@@ -1,4 +1,4 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {extname} from 'node:path';
 import {findKnowledge} from './knowledge.mjs';
 
@@ -92,7 +92,18 @@ export function createMaterials(sql,now){
   id TEXT PRIMARY KEY, material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
   filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, attachment BLOB NOT NULL, excerpt TEXT NOT NULL
  );
- CREATE INDEX IF NOT EXISTS library_material_attachments_parent ON library_material_attachments(material_id);`);
+ CREATE INDEX IF NOT EXISTS library_material_attachments_parent ON library_material_attachments(material_id);
+ CREATE TABLE IF NOT EXISTS library_learned_sources(
+  material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
+  url TEXT NOT NULL, note TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(material_id,url)
+ );
+ CREATE TABLE IF NOT EXISTS library_edit_requests(
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
+  base_revision TEXT NOT NULL, changes TEXT NOT NULL, reason TEXT NOT NULL,
+  status TEXT NOT NULL, created INTEGER NOT NULL, reviewed INTEGER
+ );
+ CREATE INDEX IF NOT EXISTS library_edit_queue ON library_edit_requests(status,created DESC);`);
  const admin=sql.prepare('SELECT 1 FROM material_admins WHERE owner=?');
  const recent=sql.prepare(`SELECT ${columns} FROM library_materials ORDER BY created DESC,id DESC LIMIT 31 OFFSET ?`);
  const matched=sql.prepare(`SELECT ${columns},excerpt FROM library_materials
@@ -114,6 +125,21 @@ export function createMaterials(sql,now){
  const remove=sql.prepare('DELETE FROM library_materials WHERE id=?');
  const insert=sql.prepare('INSERT INTO library_materials VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
  const insertName=sql.prepare('INSERT INTO library_material_names VALUES (?,?,?,?,?)');
+ const learned=sql.prepare('SELECT url,note FROM library_learned_sources WHERE material_id=? ORDER BY created DESC,url LIMIT 40');
+ const saveSource=sql.prepare(`INSERT INTO library_learned_sources VALUES (?,?,?,?)
+  ON CONFLICT(material_id,url) DO UPDATE SET note=excluded.note,created=excluded.created`);
+ const dropSource=sql.prepare('DELETE FROM library_learned_sources WHERE material_id=? AND url=?');
+ const findRequest=sql.prepare('SELECT * FROM library_edit_requests WHERE id=?');
+ const pending=sql.prepare(`SELECT r.id,r.material_id,r.changes,r.reason,r.created,u.username,m.title,m.note,m.link
+  FROM library_edit_requests r JOIN users u ON u.id=r.owner JOIN library_materials m ON m.id=r.material_id
+  WHERE r.status='pending' ORDER BY r.created DESC,r.id LIMIT 31 OFFSET ?`);
+ const submitted=sql.prepare(`SELECT r.id,r.changes,r.status,r.created,m.title FROM library_edit_requests r
+  JOIN library_materials m ON m.id=r.material_id WHERE r.owner=? ORDER BY r.created DESC,r.id LIMIT 30`);
+ const addRequest=sql.prepare("INSERT INTO library_edit_requests VALUES (?,?,?,?,?,?,'pending',?,NULL)");
+ const decide=sql.prepare('UPDATE library_edit_requests SET status=?,reviewed=? WHERE id=?');
+ const applyEdits=sql.prepare('UPDATE library_materials SET title=?,note=?,link=? WHERE id=?');
+ const reviewFields=['title','note','link'];
+ const revision=row=>createHash('sha256').update(JSON.stringify(reviewFields.map(field=>row[field]))).digest('hex');
  function attachments(row){
   const entries=attachmentInfo.all(row.id);
   if(row.filename)entries.unshift(row);
@@ -124,7 +150,8 @@ export function createMaterials(sql,now){
   return {...row,chineseName:names.find(name=>name.kind==='chineseName')?.name||'',
    latinName:names.find(name=>name.kind==='latinName')?.name||'',
    aliases:names.filter(name=>name.kind==='alias').map(name=>name.name),
-   attachments:files,filename:first?.filename||'',size:first?.size||0,file:first?.file||null,image:first?.image||false};
+   learned:learned.all(row.id),revision:revision(row),attachments:files,filename:first?.filename||'',
+   size:first?.size||0,file:first?.file||null,image:first?.image||false};
  }
  function saveNames(id,names){
   resetNames.run(id);
@@ -154,6 +181,65 @@ export function createMaterials(sql,now){
  }
  return {
   isAdmin:owner=>Boolean(owner&&admin.get(owner)),
+  get:id=>current.get(id),
+  addSource(id,url,note){
+   if(!current.get(id))throw fail('资料不存在',404);
+   const existing=learned.all(id);
+   if(existing.length>=40&&!existing.some(item=>item.url===url))throw fail('每条资料可保存 40 个已整理来源',409);
+   saveSource.run(id,url,note,now());
+  },
+  removeSource(id,url){
+   atomic(()=>{
+    const row=current.get(id);
+    if(!row||!Number(dropSource.run(id,url).changes))throw fail('来源不存在',404);
+    if(!row.note&&!row.link&&!attachments(row).length&&!learned.all(id).length)throw fail('请至少保留正文、来源或附件',409);
+   });
+  },
+  requestEdit(id,owner,input){
+   const row=current.get(id);
+   if(!row)throw fail('资料不存在',404);
+   if(input.revision!==revision(row))throw fail('资料已更新，请刷新后重新提交',409);
+   const reason=typeof input.reason==='string'?input.reason.trim():'';
+   if(!reason||reason.length>1000)throw fail('请填写修改理由或出处，最多 1000 字');
+   const changes={};
+   for(const [field,max] of [['title',150],['note',6000],['link',2048]]){
+    if(!Object.hasOwn(input,field))continue;
+    if(typeof input[field]!=='string'||input[field].trim().length>max)throw fail('修改内容格式无效');
+    let value=input[field].trim();
+    if(field==='title'&&!value)throw fail('资料标题不能为空');
+    if(field==='link'&&value){
+     let url;
+     try{url=new URL(value)}catch{throw fail('来源链接无效')}
+     if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw fail('来源链接无效');
+     value=url.href;
+    }
+    if(value!==row[field])changes[field]=value;
+   }
+   if(!Object.keys(changes).length)throw fail('请填写实际要修改的内容');
+   const requestId=randomUUID();
+   addRequest.run(requestId,owner,id,revision(row),JSON.stringify(changes),reason,now());
+   return requestId;
+  },
+  myRequests:owner=>submitted.all(owner).map(row=>({...row,changes:JSON.parse(row.changes)})),
+  reviewQueue(offset){
+   const rows=pending.all(offset);
+   return {items:rows.slice(0,30).map(row=>({...row,changes:JSON.parse(row.changes)})),more:rows.length>30};
+  },
+  review(id,approve){
+   return atomic(()=>{
+    const request=findRequest.get(id);
+    if(!request)throw fail('修改请求不存在',404);
+    if(request.status!=='pending')throw fail('修改请求已处理',409);
+    if(approve){
+     const row=current.get(request.material_id);
+     if(revision(row)!==request.base_revision)throw fail('资料已变化，请驳回并让玩家重新提交',409);
+     const edited={...row,...JSON.parse(request.changes)};
+     if(!edited.note&&!edited.link&&!attachments(row).length&&!learned.all(row.id).length)throw fail('请至少保留正文、来源或附件',409);
+     applyEdits.run(edited.title,edited.note,edited.link,row.id);
+    }
+    decide.run(approve?'approved':'rejected',now(),id);
+   });
+  },
   list(offset){
    const rows=recent.all(offset);
    return {items:rows.slice(0,30).map(expose),more:rows.length>30};
@@ -167,7 +253,7 @@ export function createMaterials(sql,now){
     const row=id?current.get(id):null;
     if(id&&!row)throw fail('资料不存在',404);
    const kept=row&&!item.note&&!item.link&&!file&&attachments(row).some(file=>!removals.has(file.id));
-    if(!item.note&&!item.link&&!file&&!kept)throw fail('请填写正文、添加链接或保留至少一个附件');
+    if(!item.note&&!item.link&&!file&&!kept&&!(row&&learned.all(id).length))throw fail('请填写正文、添加链接或保留至少一个附件');
     const materialId=id||randomUUID();
     if(row){
      update.run(key(item.taxon),item.taxon,item.title,item.note,item.link,id);
@@ -191,12 +277,14 @@ export function createMaterials(sql,now){
    return attachmentId;
   },
   remove:id=>Number(remove.run(id).changes)>0,
-  matches:names=>search(names).map(({excerpt,...row})=>expose({...row,note:collectedText({...row,excerpt}).slice(0,1000)})),
+  matches:names=>search(names).map(({excerpt,...row})=>({...expose(row),note:collectedText({...row,excerpt}).slice(0,1000)})),
   evidence:names=>search(names).flatMap(row=>{
    const text=collectedText(row).slice(0,1500);
    const fileId=row.filename?row.id:firstAttachment.get(row.id)?.id;
-   return text?[{kind:'admin-material',title:row.title,taxon:row.taxon,text,
-    url:row.link||(fileId?filePath(fileId):'')}]:[];
+   const sources=learned.all(row.id).slice(0,3).map(source=>({kind:'admin-learned',title:row.title+' · 来源整理',taxon:row.taxon,text:source.note.slice(0,800),url:source.url}));
+   if(text)sources.unshift({kind:'admin-material',title:row.title,taxon:row.taxon,text,
+    url:row.link||(fileId?filePath(fileId):'')});
+   return sources;
   }).slice(0,4),
   file(id){
    const row=stored.get(id,id);
