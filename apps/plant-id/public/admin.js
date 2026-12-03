@@ -179,16 +179,20 @@ form.onsubmit=async event=>{
    pendingFiles.shift();
   }
   const remaining=[],reports=[];
+  let queued=0;
   for(const [index,url] of links.entries()){
    status.textContent='正在整理链接 '+(index+1)+' / '+links.length+'…';
    try{
-    const {warnings}=await api('',jsonOptions('POST',{materialId:id,url}),'material-sources');
+    const result=await api('',jsonOptions('POST',{materialId:id,url,fullBook:data.has('fullBook')}),'material-sources');
+    if(result.queued)queued++;
+    const warnings=result.warnings||[];
     if(warnings.length)reports.push(new URL(url).hostname+'：'+warnings.join('、'));
    }catch(error){
     remaining.push(url);
     reports.push(new URL(url).hostname+'：'+error.message);
    }
   }
+  if(queued)void loadBookJobs();
   if(remaining.length){
    form.elements.learnLinks.value=remaining.join('\n');
    status.textContent='基本资料已保存。'+(links.length-remaining.length)+' 个链接已整理，'+remaining.length+' 个链接待重试。'+reports.join('；');
@@ -196,7 +200,7 @@ form.onsubmit=async event=>{
    return;
   }
   resetForm();
-  status.textContent=links.length?'已保存，整理了 '+links.length+' 个来源。'+reports.join('；'):wasEditing?'修改已保存。':'资料已发布。';
+  status.textContent=queued?'已保存。'+queued+' 本 PDF 已排队，可在下面查看导入进度。'+reports.join('；'):links.length?'已保存，整理了 '+links.length+' 个来源。'+reports.join('；'):wasEditing?'修改已保存。':'资料已发布。';
   await load(wasEditing?offset:0);
  }catch(error){
   status.textContent=saved?'资料已保存，剩余 '+pendingFiles.length+' 份附件。'+error.message:error.message;
@@ -283,6 +287,26 @@ async function loadSources(category=categories.value,offset=0){
 categories.onchange=()=>loadSources();
 sourcePrev.onclick=()=>loadSources(categories.value,sourceOffset-pageSize);
 sourceNext.onclick=()=>loadSources(categories.value,sourceOffset+pageSize);
+let bookTimer;
+async function loadBookJobs(){
+ clearTimeout(bookTimer);
+ const panel=$('#book-import-status');
+ try{
+  const {items}=await api('',undefined,'book-imports');
+  panel.replaceChildren();
+  if(items.length){
+   const section=el('details');
+   section.open=items.some(item=>item.status==='queued'||item.status==='reading'||item.status==='failed');
+   section.append(el('summary','整本 PDF 导入进度'));
+   for(const item of items){
+    const info=item.status==='reading'&&item.total?'已读取 '+item.processed+' / '+item.total+' 页':item.message||'排队中';
+    section.append(el('p',item.title+' · '+info,'muted'));
+   }
+   panel.append(section);
+  }
+  if(items.some(item=>item.status==='queued'||item.status==='reading'))bookTimer=setTimeout(loadBookJobs,3000);
+ }catch(error){panel.textContent=error.message}
+}
 if(pageKey==='reviews')loadReviews();
 else if(pageKey==='sources')loadSources();
-else load();
+else{load();loadBookJobs()}

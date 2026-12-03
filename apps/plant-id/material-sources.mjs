@@ -7,6 +7,9 @@ import {promisify} from 'node:util';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {createWriteStream} from 'node:fs';
+import {Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
 import {imageMime} from './materials.mjs';
 import {readPdfBook} from './book-source.mjs';
 
@@ -27,7 +30,7 @@ export function publicIPv4(address){
  a===198&&(b===18||b===19||b===51&&c===100)||a===203&&b===0&&c===113);
 }
 
-async function fetchSource(input,signal,limit,redirects=3){
+async function openSource(input,signal,redirects=3){
  const url=sourceUrl(input);
  signal.throwIfAborted();
  const {address}=await lookup(url.hostname,{family:4});
@@ -42,9 +45,26 @@ async function fetchSource(input,signal,limit,redirects=3){
  });
  if([301,302,303,307,308].includes(response.statusCode)&&response.headers.location&&redirects){
   response.destroy();
-  return fetchSource(sourceUrl(response.headers.location,url),signal,limit,redirects-1);
+  return openSource(sourceUrl(response.headers.location,url),signal,redirects-1);
  }
  if(response.statusCode!==200){response.destroy();throw failure('来源返回 HTTP '+response.statusCode)}
+ return {url,response};
+}
+
+export async function downloadBook(url,path,signal){
+ const {response}=await openSource(url,signal);
+ const limit=256*MiB;
+ if(Number(response.headers['content-length'])>limit){response.destroy();throw failure('PDF 超过 256 MiB')}
+ let size=0;
+ const count=new Transform({transform(chunk,_encoding,callback){
+  size+=chunk.length;
+  callback(size>limit?failure('PDF 超过 256 MiB'):null,chunk);
+ }});
+ await pipeline(response,count,createWriteStream(path,{flags:'wx',mode:0o600}),{signal});
+}
+
+async function fetchSource(input,signal,limit){
+ const {url,response}=await openSource(input,signal);
  const type=String(response.headers['content-type']||'').toLowerCase();
  const maximum=Math.min(limit,type.startsWith('video/')||type.includes('application/pdf')||url.pathname.toLowerCase().endsWith('.pdf')?12*MiB:2*MiB);
  if(Number(response.headers['content-length'])>maximum){response.destroy();throw failure('来源内容超过导入体积限制')}

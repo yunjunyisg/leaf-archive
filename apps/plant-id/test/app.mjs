@@ -1,11 +1,11 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,rm,readdir,readFile} from 'node:fs/promises';import os from 'node:os';
+import test from 'node:test';import assert from 'node:assert/strict';import {mkdtemp,rm,readdir,readFile,writeFile} from 'node:fs/promises';import os from 'node:os';
 import {createPlantId,listen} from '../server.mjs';import {modelConfiguration,validateAnswer} from '../model.mjs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createReferences} from '../references.mjs';
 import {findKnowledge,reviewPlantNames} from '../knowledge.mjs';
 const origin='https://gloriouscarnivorousplants.top',answer={summary:'可能是蒲公英属，需要核对叶片。',observations:{visible:['黄色头状花序'],described:[],uncertain:['叶片未拍清']},candidates:[{name:'蒲公英属',scientificName:'Taraxacum',rank:'属',probability:65,evidence:['黄色花序'],distinguish:['核对叶片和总苞']}],otherProbability:35,followUp:['补拍基生叶与总苞的近照']},image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');
-async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,materialSourceReader:overrides.materialSourceReader,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
+async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,materialSourceReader:overrides.materialSourceReader,bookDownloader:overrides.bookDownloader,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
 test('independent accounts, scoped sessions and separate history; actual image bytes reach the mainland vision endpoint',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const r=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()});assert.equal(r.status,200);const data=await r.json();assert.equal(data.answer.candidates[0].name,'蒲公英属');assert.equal(data.remaining,undefined);assert.equal(f.calls[0].url,'https://open.bigmodel.cn/api/paas/v4/chat/completions');assert.equal(f.calls[0].body.model,'glm-4.6v-flash');assert.deepEqual(f.calls[0].body.messages[1].content[1].image_url,{url:'data:image/png;base64,'+image.toString('base64')});assert.equal(f.calls[0].body.thinking.type,'disabled');assert.deepEqual((await (await f.request('api/threads',{cookie:b.cookie})).json()).threads,[]);for(const method of ['GET','DELETE'])assert.equal((await f.request('api/threads/'+data.threadId,{method,cookie:b.cookie})).status,404);assert.equal((await f.request('api/threads',{cookie:'leaf_session=forged'})).status,401);assert.ok((await readdir(f.directory)).every(name=>name.startsWith('plant-id.sqlite')));const session=await f.request('api/session',{cookie:a.cookie});assert.equal((await session.json()).provider,'智谱开放平台');const logout=await f.request('api/logout',{method:'POST',cookie:a.cookie});assert.match(logout.headers.get('Set-Cookie'),/Path=\/plant-id\/; HttpOnly; SameSite=Strict; Secure/);assert.equal((await f.request('api/threads',{cookie:a.cookie})).status,401)}finally{await f.close()}});
 test('follow-up uses only the selected owner history; deleting a thread does not delete another app or other accounts',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const data=await(await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()})).json();assert.equal((await f.request('api/identify',{method:'POST',cookie:b.cookie,body:f.form({threadId:data.threadId})})).status,404);const next=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({threadId:data.threadId,text:'叶缘有锯齿',images:[]})});assert.equal(next.status,200);assert.match(f.calls[1].body.messages[1].content[0].text,/蒲公英属/);assert.equal(f.calls[1].body.messages[1].content.length,1);const turns=(await(await f.request('api/threads/'+data.threadId,{cookie:a.cookie})).json()).turns;assert.equal(turns.length,2);assert.equal((await f.request('api/threads/'+data.threadId,{method:'DELETE',cookie:a.cookie})).status,200);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns').get().n,0);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM users').get().n,2)}finally{await f.close()}});
 test('origin, consent, malformed images and empty input fail before any paid request',async()=>{const f=await fixture();try{const a=await f.register();assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form(),headers:{Origin:'https://other.example'}})).status,403);for(const form of [f.form({consent:'no'}),f.form({images:[Buffer.from('not an image')]}),f.form({images:[],text:''}),f.form({images:[image,image,image,image]})])assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:form})).status,400);assert.equal(f.calls.length,0)}finally{await f.close()}});
@@ -773,5 +773,58 @@ test('book sources keep selected plant figures and cited text available to ident
   assert.ok(sources.some(item=>item.url===source.url));
   assert.equal((await f.request('api/admin/material-sources',{...jsonArgs(source,'DELETE'),cookie:admin.cookie})).status,200);
   assert.equal((await f.request(path,{cookie:user.cookie})).status,404);
+ }finally{await f.close()}
+});
+
+test('a full PDF import indexes the thousandth page and supplies page citations to identification',async t=>{
+ if(spawnSync('/usr/bin/pdftotext',['-v']).error||spawnSync('/usr/bin/pdfinfo',['-v']).error){
+  t.skip('This test needs Poppler');return;
+ }
+ const count=1003,objects=['<< /Type /Catalog /Pages 2 0 R >>',
+  '<< /Type /Pages /Count '+count+' /Kids ['+Array.from({length:count},(_,i)=>(4+i*2)+' 0 R').join(' ')+'] >>',
+  '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+ for(let i=0;i<count;i++){
+  const text=i===1000?'Drosera ordensis  recorded in the late chapter':'Botanical catalogue page '+(i+1);
+  const stream='BT /F1 12 Tf 30 200 Td ('+text+') Tj ET';
+  objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 3 0 R >> >> /Contents '+(5+i*2)+' 0 R >>',
+   '<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');
+ }
+ let contents='%PDF-1.4\n';
+ const offsets=['0000000000 65535 f \n'];
+ for(const [i,object] of objects.entries()){
+  offsets.push(String(contents.length).padStart(10,'0')+' 00000 n \n');
+  contents+=(i+1)+' 0 obj\n'+object+'\nendobj\n';
+ }
+ const xref=contents.length;
+ contents+='xref\n0 '+offsets.length+'\n'+offsets.join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ const f=await fixture({bookDownloader:(_url,file)=>writeFile(file,contents,{flag:'wx'}),referenceFetch:async()=>Response.json({results:[]})});
+ try{
+  const admin=await f.register('long_book_admin'),reader=await f.register('long_book_reader');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  const form=new FormData();
+  form.set('latinName','Drosera ordensis');form.set('title','长篇图鉴');form.set('sourceKind','book');form.set('sourceDetail','测试');
+  const created=await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:form});
+  const {id}=await created.json();
+  const imports=()=>f.request('api/admin/book-imports',{cookie:admin.cookie});
+  assert.equal((await f.request('api/admin/book-imports',{cookie:reader.cookie})).status,403);
+  const queued=await f.request('api/admin/material-sources',{method:'POST',cookie:admin.cookie,
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({materialId:id,url:'https://example.org/long.pdf'})});
+  assert.equal(queued.status,202);
+  let job;
+  for(let i=0;i<200;i++){
+   [job]=(await(await imports()).json()).items;
+   if(['ready','failed'].includes(job.status))break;
+   await new Promise(resolve=>setTimeout(resolve,25));
+  }
+  assert.equal(job.status,'ready',job.message);
+  assert.equal(job.total,count);assert.equal(job.processed,count);assert.equal(job.readable,count);
+  assert.equal(f.app.sql.prepare('SELECT count(*) AS n FROM library_book_pages').get().n,count);
+  const response=await f.request('api/identify',{method:'POST',cookie:reader.cookie,body:f.form({plantName:'ordensis'})});
+  assert.equal(response.status,200);
+  assert.match(f.calls[0].body.messages[1].content[0].text,/PDF 第 1001 页/);
+  assert.match(f.calls[0].body.messages[1].content[0].text,/recorded in the late chapter/);
+  assert.equal((await f.request('api/admin/material-sources',{method:'DELETE',cookie:admin.cookie,
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({materialId:id,url:'https://example.org/long.pdf'})})).status,200);
+  assert.equal(f.app.sql.prepare('SELECT count(*) AS n FROM library_book_pages').get().n,0);
  }finally{await f.close()}
 });

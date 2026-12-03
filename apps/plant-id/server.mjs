@@ -18,6 +18,7 @@ import {askProviderRegistry,publicAskProviders,routeForQuestion,validApiKey} fro
 import {knowledgeMcp,plantKnowledge} from './dsh/mcp.mjs';
 import {createArchiveTaxonomy} from './archive-taxonomy.mjs';
 import {createMaterials,imageMime,materialUploadLimit} from './materials.mjs';
+import {createBookIndex} from './book-index.mjs';
 import {createSourceCatalog} from './source-catalog.mjs';
 import {readPublicSource,sourceUrl} from './material-sources.mjs';
 const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
@@ -29,7 +30,7 @@ const turnRound=(previous,stored)=>Number.isSafeInteger(stored)&&stored>previous
 const positive=(value,fallback)=>{const n=Number(value??fallback);if(!Number.isInteger(n)||n<1||n>100000)throw Error('识别限额配置无效');return n};
 async function body(request,limit){const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0,parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw fail('提交内容过大，请减少照片或文字',413)}parts.push(value)}}finally{reader.releaseLock()}return Buffer.concat(parts)}
 const filingFooter='<footer class="site-filing"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">蜀ICP备2026066760号</a></footer>';
-export function createPlantId({dataDirectory,origin='https://gloriouscarnivorousplants.top',env=process.env,fetchImpl=fetch,referenceFetch=fetch,now=Date.now,dshAnswer,archiveSocket,materialSourceReader=readPublicSource}={}){
+export function createPlantId({dataDirectory,origin='https://gloriouscarnivorousplants.top',env=process.env,fetchImpl=fetch,referenceFetch=fetch,now=Date.now,dshAnswer,archiveSocket,materialSourceReader=readPublicSource,bookDownloader}={}){
  const site=new URL(origin);if(site.origin!==origin||!['https:','http:'].includes(site.protocol)||site.protocol==='http:'&&!['localhost','127.0.0.1'].includes(site.hostname))throw Error('应用来源必须是 HTTPS 域名');
  const config=modelConfiguration(env),concurrency=positive(env.PLANT_ID_CONCURRENCY,2),secure=site.protocol==='https:',cookieName=secure?'__Secure-plant_id_session':'plant_id_session',cookie=value=>`${cookieName}=${value}; Path=${base}; HttpOnly; SameSite=Strict; ${secure?'Secure; ':''}Max-Age=${value?604800:0}`;
  if(!dataDirectory)throw Error('请配置独立应用的数据目录');mkdirSync(dataDirectory,{recursive:true,mode:0o700});chmodSync(dataDirectory,0o700);
@@ -70,6 +71,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const recordId=value=>typeof value==='string'&&/^[a-f0-9-]{36}$/.test(value);
  const observations=createObservations(sql,now);
  const materials=createMaterials(sql,now);
+ const books=createBookIndex(sql,{materials,config,fetchImpl,now,download:bookDownloader});
+ const materialEvidenceFor=names=>[...books.evidence(names),...materials.evidence(names)].slice(0,8);
  const sourceCatalog=createSourceCatalog(sql);
  function questionRecord(owner,{threadId,turnId=null,candidateIndex}){
   if(!recordId(threadId))throw fail('请先保存一条识别记录，再从记录中提问',400,'ask_record_required');
@@ -251,6 +254,10 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    if(category.length>300||!Number.isSafeInteger(offset)||offset<0)throw fail('来源筛选无效');
    return json(sourceCatalog(category,offset));
   }
+  if(path==='api/admin/book-imports'&&request.method==='GET'){
+   authorizeLibrary();
+   return json({items:books.recent()});
+  }
   if(path==='api/admin/material-sources'){
    authorizeLibrary();
    if(!['POST','DELETE'].includes(request.method))throw fail('不支持此操作',405);
@@ -265,12 +272,18 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    authorizeLibrary();
    if(request.method==='DELETE'){
     materials.removeSource(input.materialId,source);
+    books.remove(input.materialId,source);
     return json({ok:true});
+   }
+   const material=materials.get(input.materialId);
+   if(!material)throw fail('资料不存在',404);
+   const parsed=new URL(source);
+   if(input.fullBook===true||(!parsed.hash&&parsed.pathname.toLowerCase().endsWith('.pdf'))){
+    parsed.hash='';
+    return json({queued:true,id:books.enqueue(input.materialId,parsed.href)},202);
    }
    if(!config.key)throw fail('请先配置视觉模型',503);
    if(learning)throw fail('正在整理另一条来源，请稍后重试',429);
-   const material=materials.get(input.materialId);
-   if(!material)throw fail('资料不存在',404);
    learning=true;
    try{
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(95000)]);
@@ -433,7 +446,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const verified=evidence.find(item=>item.kind===focus);
     const mentioned=await reviewPlantNames({name:'',description:question,commonSearch:async()=>[]});
     const materialNames=[taxonomyName,subject.label,...mentioned.map(hint=>hint.name)];
-    evidence.push(...materials.evidence(materialNames));
+    evidence.push(...materialEvidenceFor(materialNames));
     for(const hint of mentioned){
      if(!hint.name||knowledge.length>=5||knowledge.some(item=>item.name===hint.name))continue;
      const [entry]=await plantKnowledge(hint.name);
@@ -527,7 +540,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const deadline=AbortSignal.any([request.signal,AbortSignal.timeout(85000)]);
     const options={config,images,text,plantName:name,nameOnly,signal:deadline,fetchImpl};
     const baseNames=[name,textWithoutLabel,...cachedCandidates.map(candidate=>candidate.scientificName)];
-    const initialMaterials=materials.evidence(baseNames);
+    const initialMaterials=materialEvidenceFor(baseNames);
     let archiveClues=await archiveTaxonomy(baseNames,deadline);
     const reference=comparisonPhoto(nameReview.filter(hint=>hint.rank==='species'&&hint.kind!=='spelling').map(hint=>hint.name),images);
     let rows=initial,refinement='',answer=await identify({...options,previous,reference,
@@ -546,7 +559,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     let materialEvidence=initialMaterials;
     if(answer.candidates.length&&!deadline.aborted){
      const candidateNames=answer.candidates.flatMap(candidate=>[candidate.scientificName,candidate.name]);
-     materialEvidence=materials.evidence([...baseNames,...candidateNames]);
+     materialEvidence=materialEvidenceFor([...baseNames,...candidateNames]);
      // Query again once photo candidates are available. The bridge reads current archive state.
      archiveClues=await archiveTaxonomy([...candidateNames,...baseNames],deadline);
      newArchiveSpecies=archiveClues.filter(taxon=>taxon.rank==='species'&&!knownArchiveNames.has(taxon.name));
@@ -604,7 +617,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   }
   return json({error:'接口不存在'},404);
  }
- return {sql,async fetch(request,options){try{return await route(request,options)}catch(error){return json({error:error.status?error.message:'服务暂时无法完成操作，请稍后重试',...(error.status&&error.code?{code:error.code}:{})},error.status||500)}},close(){sql.close()}};
+ return {sql,async fetch(request,options){try{return await route(request,options)}catch(error){return json({error:error.status?error.message:'服务暂时无法完成操作，请稍后重试',...(error.status&&error.code?{code:error.code}:{})},error.status||500)}},close(){books.close();sql.close()}};
 }
 export function listen(app,{origin,port=3110,host='127.0.0.1'}={}){
  const server=http.createServer(async(req,res)=>{const abort=new AbortController();res.on('close',()=>{if(!res.writableEnded)abort.abort()});try{const request=new Request(new URL(req.url,origin),{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),signal:abort.signal});const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);const response=await app.fetch(request,{ip:local?(req.headers['x-real-ip']||req.socket.remoteAddress):req.socket.remoteAddress});res.writeHead(response.status,Object.fromEntries(response.headers));if(response.body)Readable.fromWeb(response.body).pipe(res);else res.end()}catch{res.writeHead(500);res.end('请求失败')}});server.requestTimeout=120000;server.headersTimeout=15000;server.listen(port,host);return server;
