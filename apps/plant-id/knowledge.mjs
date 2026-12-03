@@ -218,10 +218,20 @@ export function knowledgeContext(description,previous,reviews=[]){
 export function enrichIdentification(answer){
  if(!Array.isArray(answer?.candidates))return answer;
  const candidates=answer.candidates.map(candidate=>{
-  const match=findKnowledge(candidate.scientificName,candidate.rank);
+  const raw=candidate.scientificName||'';
+  // “sp.” and a parenthetical uncertainty label are display qualifiers, not parts of a genus name.
+  const qualifier=normalize(raw).match(/^([a-z][a-z-]+)\s+spp?\.?(?:\s*\([^)]{1,40}\))?$/);
+  const scientificName=qualifier?qualifier[1]:raw;
+  const match=findKnowledge(scientificName,qualifier?'genus':candidate.rank);
   if(!match)return candidate;
-  const displayName=match.rank==='species'?displayNames.get(normalize(match.name))||match.name:'';
-  return {...candidate,knowledge:match,...(displayName?{displayName}:{})};
+  const displayName=displayNames.get(normalize(match.name))||(match.rank==='species'||qualifier?match.name:'');
+  const label=chineseNames.find(([name])=>candidate.name?.includes(name));
+  const named=label&&findKnowledge(label[1]);
+  const conflicting=Boolean(named&&genusOf(named)&&genusOf(match)&&genusOf(named)!==genusOf(match));
+  // Discard model-written morphology when the Chinese and scientific identities disagree.
+  const safe=conflicting?{description:'',evidence:[],distinguish:[]}:null;
+  return {...candidate,...safe,scientificName:qualifier?match.name:scientificName,...(qualifier?{rank:'属'}:{}),
+   knowledge:match,...(displayName||conflicting?{displayName:displayName||match.name}:{}),...(conflicting?{taxonConflict:true}:{})};
  });
  const nameReview=answer.nameReview?.map(hint=>{
   if(!['unmatched','epithet'].includes(hint.kind))return hint;
@@ -238,5 +248,7 @@ export function enrichIdentification(answer){
   const entry=hint.kind==='unmatched'?epithetHint(hint.input):null;
   return entry?publicHint(hint.input,entry,'epithet'):hint;
  });
- return {...answer,candidates,...(nameReview?{nameReview}:{})};
+ const top=candidates[0];
+ const resolution=top?.taxonConflict?{rank:'undetermined',reason:'首选候选的名称存在冲突，需要核对照片中的关键形态。'}:answer.resolution;
+ return {...answer,candidates,...(resolution?{resolution}:{}),...(nameReview?{nameReview}:{})};
 }

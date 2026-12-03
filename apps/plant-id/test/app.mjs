@@ -674,3 +674,46 @@ test('player corrections need approval and imported media is grounded in adminis
   assert.match(modelInputs.at(-1)[1].content[0].text,/总苞片有两层/);
  }finally{await f.close()}
 });
+
+test('species-first recognition includes a verified comparison photo in one call and filters conflicting genus cards',async()=>{
+ const firstName='Drosera ordensis';
+ const species={...answer,summary:'优先考虑银匙茅膏菜',
+  resolution:{rank:'species',reason:'叶柄轮廓和绒毛支持该种'},
+  candidates:[
+   {...answer.candidates[0],name:'茅膏菜',scientificName:firstName,rank:'种',probability:85},
+   {name:'其他茅膏菜属植物',scientificName:'Sarracenia sp.（待确认）',rank:'属',probability:5,
+    description:'茅膏菜属通常形成瓶状陷阱',evidence:['有黏液腺毛'],distinguish:['茅膏菜属是瓶状']},
+  ],otherProbability:10};
+ const calls=[];
+ const f=await fixture({fetchImpl:async(_url,{body})=>{
+  calls.push(JSON.parse(body));
+  return Response.json({choices:[{message:{content:JSON.stringify(species)}}]});
+ }});
+ try{
+  const {cookie}=await f.register();
+  const form=f.form({plantName:'ordensis'});
+  form.set('refine','yes');
+  const response=await f.request('api/identify',{method:'POST',cookie,body:form});
+  assert.equal(response.status,200);
+  const {answer:result,threadId}=await response.json();
+  assert.equal(calls.length,1);
+  assert.match(calls[0].messages[0].content,/首轮直接比较最相似的具体物种/);
+  const content=calls[0].messages[1].content;
+  assert.equal(content[1].image_url.url,'data:image/png;base64,'+image.toString('base64'));
+  assert.match(content[2].text,/Drosera ordensis 的公开参考照片/);
+  const photo=await readFile(new URL('../public/photos/drosera-ordensis-rosette.jpg',import.meta.url));
+  assert.equal(content[3].image_url.url,'data:image/jpeg;base64,'+photo.toString('base64'));
+  assert.equal(result.resolution.rank,'species');
+  const verify=candidate=>{
+   assert.equal(candidate.scientificName,'Sarracenia');
+   assert.equal(candidate.displayName,'瓶子草属');
+   assert.equal(candidate.description,'');
+   assert.equal(candidate.taxonConflict,true);
+   assert.deepEqual(candidate.evidence,[]);
+   assert.ok(candidate.knowledge.traits.traits.includes('瓶状'));
+  };
+  verify(result.candidates[1]);
+  const history=await(await f.request('api/threads/'+threadId,{cookie})).json();
+  verify(history.turns[0].answer.candidates[1]);
+ }finally{await f.close()}
+});

@@ -109,6 +109,16 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
  files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
+ function comparisonPhoto(names,images){
+  if(!images.length||images.length>=3)return null;
+  const taxa=[...new Set(names.filter(Boolean))];
+  if(taxa.length!==1)return null;
+  const photo=localPhotos(taxa[0])[0];
+  if(!photo)return null;
+  const bytes=readFileSync(new URL('./public'+photo.src.slice('/plant-id'.length),import.meta.url));
+  return bytes.length<=10*1024*1024-images.reduce((sum,image)=>sum+image.bytes.length,0)?
+   {name:taxa[0],mime:'image/jpeg',bytes}:null;
+ }
  const publicResources=new Map();
  async function plantGallery(name,rank,signal,timeout=3500,label=''){
   const uploaded=materials.matches([name,label]).flatMap(item=>item.attachments.filter(file=>file.image).map(file=>({
@@ -509,7 +519,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const baseNames=[name,textWithoutLabel,...cachedCandidates.map(candidate=>candidate.scientificName)];
     const initialMaterials=materials.evidence(baseNames);
     let archiveClues=await archiveTaxonomy(baseNames,deadline);
-    let rows=initial,refinement='',answer=await identify({...options,previous,
+    const reference=comparisonPhoto(nameReview.filter(hint=>hint.rank==='species'&&hint.kind!=='spelling').map(hint=>hint.name),images);
+    let rows=initial,refinement='',answer=await identify({...options,previous,reference,
      archiveClues,materialEvidence:initialMaterials,knowledge:[facts,comparisonContext(initial)].filter(Boolean).join('\n\n')});
     if(!answer){
      if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
@@ -530,7 +541,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      archiveClues=await archiveTaxonomy([...candidateNames,...baseNames],deadline);
      newArchiveSpecies=archiveClues.filter(taxon=>taxon.rank==='species'&&!knownArchiveNames.has(taxon.name));
     }
-    if(images.length&&form.get('refine')==='yes'&&!deadline.aborted){
+    if(images.length&&form.get('refine')==='yes'&&answer.resolution?.rank!=='species'&&!deadline.aborted){
      const expanded=comparisonEntries({name,text,candidates:[...cachedCandidates,...answer.candidates]});
      const known=new Set(initial.map(entry=>entry.id));
      const archiveRefinement=answer.resolution?.rank!=='species'&&newArchiveSpecies.length;
@@ -540,7 +551,9 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
       const initialAnswer=answer;
       refinement='checked';
       try{
-       const checked=await identify({...options,previous:initialAnswer,refining:true,archiveClues,materialEvidence,
+       const knownLabel=answer.candidates[0];
+       const checkedReference=reference||comparisonPhoto([findKnowledge(knownLabel?.scientificName||'','species')?.name],images);
+       const checked=await identify({...options,previous:initialAnswer,refining:true,reference:checkedReference,archiveClues,materialEvidence,
         knowledge:[facts,comparisonContext(expanded)].join('\n\n')});
        if(!checked)refinement='first-result';
        else{
