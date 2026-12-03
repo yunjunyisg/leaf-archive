@@ -113,6 +113,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  files.set('admin',['admin.html','text/html; charset=utf-8']);
  files.set('admin/sources',['admin.html','text/html; charset=utf-8']);
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
+ files.set('admin/books',['admin.html','text/html; charset=utf-8']);
  files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
  function comparisonPhoto(names,images){
@@ -176,7 +177,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(request.method==='GET'&&['ocr','ocr/','history/'].includes(path)){
    return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':base,'Cache-Control':'no-store'}});
   }
-  if(['admin','admin/reviews','admin/sources'].includes(path)){
+  if(['admin','admin/books','admin/reviews','admin/sources'].includes(path)){
    const user=account(request);
    if(!user)return new Response(null,{status:303,headers:{Location:base,'Cache-Control':'private, no-store'}});
    if(!materials.isAdmin(user.id))throw fail('此页面仅限识植助手管理员访问',403);
@@ -303,7 +304,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    if(request.method==='GET'){
     const offset=Number(url.searchParams.get('offset')||0);
     if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
-    return json(materials.list(offset));
+    return json(materials.list(offset,url.searchParams.get('kind')==='book'?'book':''));
    }
    const id=url.searchParams.get('id'),append=url.searchParams.get('append')==='1';
    if((id!==null||append)&&!recordId(id))throw fail('资料编号无效');

@@ -89,7 +89,7 @@ export function createBookIndex(sql,{materials,config,fetchImpl,now,download=dow
    const current=materials.get(job.material_id);
    const row=byId.get(job.id);
    let figures=[],notice='';
-   const matches=relevant.all(job.id,fold(current.taxon)).slice(0,8);
+   const matches=current.taxon?relevant.all(job.id,fold(current.taxon)).slice(0,8):[];
    if(matches.length&&config.key){
     try{
      const images=await extractBookFigures(file,matches.map(match=>match.page),signal);

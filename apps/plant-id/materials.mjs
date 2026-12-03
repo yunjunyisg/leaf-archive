@@ -44,10 +44,11 @@ function readMaterial(form){
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw fail('网址需使用 HTTP 或 HTTPS，且不包含登录凭据');
   link=url.href;
  }
- if(!taxon||!title)throw fail('请至少填写一种植物名称，并填写资料标题');
  const sourceKind=value(form,'sourceKind',20),sourceDetail=value(form,'sourceDetail',300);
  if(sourceKind&&sourceKind!=='book')throw fail('来源类型无效');
- return {taxon:findKnowledge(taxon)?.name||taxon,names,title,note,link,sourceKind,sourceDetail};
+ if(!title)throw fail('请填写资料标题');
+ if(!taxon&&sourceKind!=='book')throw fail('请至少填写一种植物名称，并填写资料标题');
+ return {taxon:taxon?(findKnowledge(taxon)?.name||taxon):'',names,title,note,link,sourceKind,sourceDetail};
 }
 
 async function readAttachment(form){
@@ -117,7 +118,8 @@ export function createMaterials(sql,now){
  );
  CREATE INDEX IF NOT EXISTS library_edit_queue ON library_edit_requests(status,created DESC);`);
  const admin=sql.prepare('SELECT 1 FROM material_admins WHERE owner=?');
- const recent=sql.prepare(`SELECT ${columns} FROM library_materials ORDER BY created DESC,id DESC LIMIT 31 OFFSET ?`);
+ const recent=sql.prepare(`SELECT ${columns} FROM library_materials WHERE id NOT IN (SELECT material_id FROM library_source_labels WHERE kind='book') ORDER BY created DESC,id DESC LIMIT 31 OFFSET ?`);
+ const recentBooks=sql.prepare(`SELECT ${columns} FROM library_materials WHERE id IN (SELECT material_id FROM library_source_labels WHERE kind='book') ORDER BY created DESC,id DESC LIMIT 31 OFFSET ?`);
  const matched=sql.prepare(`SELECT ${columns},excerpt FROM library_materials
   WHERE id IN (SELECT id FROM library_materials WHERE taxon_key=?
    UNION SELECT material_id FROM library_material_names WHERE name_key=?)
@@ -278,8 +280,8 @@ export function createMaterials(sql,now){
     decide.run(approve?'approved':'rejected',now(),id);
    });
   },
-  list(offset){
-   const rows=recent.all(offset);
+  list(offset,kind=''){
+   const rows=(kind==='book'?recentBooks:recent).all(offset);
    return {items:rows.slice(0,30).map(expose),more:rows.length>30};
   },
   async save(form,authorize,id){

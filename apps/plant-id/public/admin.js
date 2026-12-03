@@ -5,9 +5,25 @@ const previous=$('#previous-page'),next=$('#next-page');
 const pageSize=30;
 const learned=$('#learned-sources');
 const section=location.pathname.split('/').at(-1);
-const pageKey=['reviews','sources'].includes(section)?section:'materials';
-$(pageKey==='materials'?'#admin-library':'#admin-'+pageKey).hidden=false;
+const pageKey=['reviews','sources','books'].includes(section)?section:'materials';
+const bookMode=pageKey==='books';
+$(pageKey==='materials'||bookMode?'#admin-library':'#admin-'+pageKey).hidden=false;
 $('#admin-'+pageKey+'-nav').setAttribute('aria-current','page');
+if(bookMode){
+ $('#library-heading').textContent='书籍导入';
+ $('#library-intro').textContent='上传或登记整本书籍，无需填写植物名称。系统会为全书建立文字索引，识别和问答时按植物名自动检索相关页面。';
+ $('#title-label').textContent='书名';
+ $('#list-title').textContent='已导入书籍';
+ form.elements.sourceKind.value='book';
+ form.elements.fullBook.checked=true;
+ form.elements.note.placeholder='可选：书籍简介或摘录';
+ form.elements.sourceDetail.placeholder='例如作者、出版社、年份';
+ form.elements.learnLinks.placeholder='每行一个可直接下载的 PDF 书籍链接';
+}
+for(const node of document.querySelectorAll('[data-mode]')){
+ const mode=node.dataset.mode;
+ if(mode==='none'||(mode==='plants'&&bookMode)||(mode==='books'&&!bookMode))node.hidden=true;
+}
 const jsonOptions=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 let offset=0,loadId=0,editingId=null,pendingFiles=[];
 const cancel=$("#cancel-material-edit"),existing=$("#existing-attachments");
@@ -62,12 +78,12 @@ async function load(target=offset,message=''){
  const id=++loadId;
  previous.disabled=true;next.disabled=true;
  try{
-  const {items,more}=await api('?offset='+target);
+  const {items,more}=await api('?offset='+target+(bookMode?'&kind=book':''));
   if(id!==loadId)return;
   if(!items.length&&target)return load(Math.max(0,target-pageSize),message);
   offset=target;
   list.replaceChildren(...items.map(itemCard));
-  listStatus.textContent=message||(!items.length?'还没有发布资料。':'');
+  listStatus.textContent=message||(!items.length?(bookMode?'还没有导入书籍。':'还没有发布资料。'):'');
   previous.hidden=!offset;next.hidden=!more;
  }catch(error){if(id===loadId)listStatus.textContent=error.message}
  finally{if(id===loadId){previous.disabled=false;next.disabled=false}}
@@ -81,12 +97,13 @@ function materialLink(label,url){
 }
 function editMode(id){
  editingId=id;
- $('#material-form-title').textContent=id?'编辑资料':'新增资料';
- submit.textContent=id?'保存修改':'发布资料';
+ $('#material-form-title').textContent=bookMode?(id?'编辑书籍':'新增书籍'):(id?'编辑资料':'新增资料');
+ submit.textContent=id?'保存修改':(bookMode?'导入书籍':'发布资料');
  cancel.hidden=!id;
 }
 function resetForm(){
  form.reset();
+ if(bookMode){form.elements.sourceKind.value='book';form.elements.fullBook.checked=true}
  existing.replaceChildren();
  learned.replaceChildren();
  pendingFiles=[];
@@ -140,7 +157,7 @@ form.elements.attachment.onchange=()=>{
 form.onsubmit=async event=>{
  event.preventDefault();
  const data=new FormData(form);
- if(!['chineseName','aliases','latinName'].some(name=>data.get(name).trim())){
+ if(!bookMode&&!['chineseName','aliases','latinName'].some(name=>data.get(name).trim())){
   status.textContent='请至少填写一种植物名称。';
   form.elements.chineseName.focus();
   return;
