@@ -287,7 +287,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    if(!material)throw fail('书籍资料不存在',404);
    if(material.sourceKind!=='book')throw fail('仅支持在书籍导入中上传整本 PDF');
    const rawName=typeof input.filename==='string'?input.filename.trim():'';
-   if(!rawName||rawName.length>180||!/\.pdf$/i.test(rawName))throw fail('请选择扩展名为 .pdf 的书籍文件');
+   if(!rawName||rawName.length>180)throw fail('书籍文件名无效');
    if(!Number.isSafeInteger(input.size)||input.size<=0)throw fail('书籍 PDF 文件不能为空');
    if(input.size>bookUploadLimit)throw fail('书籍 PDF 文件不能超过 1 GiB',413);
    await mkdir(bookUploadDirectory,{recursive:true,mode:0o700});
@@ -298,7 +298,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    authorizeLibrary();
    const uploadId=randomUUID(),dir=join(bookUploadDirectory,uploadId),file=join(dir,'book.pdf');
    await mkdir(dir,{recursive:true,mode:0o700});
-   const filename=rawName.replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(-120)||'book.pdf';
+   const filename=rawName.replace(/[\x00-\x1f\x7f/\\]/g,'_').replace(/\.pdf$/i,'').slice(-116)+'.pdf';
    bookUploads.set(uploadId,{id:uploadId,owner:user.id,materialId:input.materialId,filename,size:input.size,received:0,dir,file,busy:false,created:now()});
    return json({uploadId,chunkSize:bookUploadChunkLimit},201);
   }
@@ -309,6 +309,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    const session=bookUploads.get(uploadId);
    if(!session)throw fail('上传会话不存在或已过期',404);
    if(session.owner!==user.id)throw fail('无权操作此上传任务',403);
+   if(!action&&request.method==='GET')return json({received:session.received,size:session.size});
    if(!action&&request.method==='DELETE'){
     if(session.busy)throw fail('当前分片正在写入，请稍后取消',409);
     dropBookUpload(uploadId);
@@ -319,20 +320,21 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     if(session.busy)throw fail('分片正在写入，请稍候',409);
     if(session.received!==session.size)throw fail('书籍文件尚未上传完整');
     if(!materials.get(session.materialId)){dropBookUpload(uploadId);throw fail('书籍资料已删除',404)}
-    let signature;
-    const handle=await open(session.file,'r');
+    session.busy=true;
     try{
-     signature=Buffer.alloc(5);
-     await handle.read(signature,0,5,0);
-    }finally{await handle.close()}
-    if(signature.toString()!=='%PDF-'){dropBookUpload(uploadId);throw fail('上传的文件不是有效的 PDF',422)}
-    bookUploads.delete(uploadId);
-    const sourceKey='upload://'+session.id+'/'+encodeURIComponent(session.filename);
-    return json({queued:true,id:books.enqueueFile(session.materialId,sourceKey,session.file)},202);
+     const signature=Buffer.alloc(5),handle=await open(session.file,'r');
+     try{await handle.read(signature,0,5,0)}finally{await handle.close()}
+     authorizeLibrary();
+     if(signature.toString()!=='%PDF-'){dropBookUpload(uploadId);throw fail('上传的文件不是有效的 PDF',422)}
+     const sourceKey='upload://'+session.id+'/'+encodeURIComponent(session.filename);
+     const id=books.enqueueFile(session.materialId,sourceKey,session.file);
+     bookUploads.delete(uploadId);
+     return json({queued:true,id},202);
+    }finally{session.busy=false}
    }
    if(session.busy)throw fail('请按顺序上传分片',409);
    const offset=Number(url.searchParams.get('offset'));
-   if(!Number.isSafeInteger(offset)||offset<0)throw fail('分片偏移无效');
+   if(!url.searchParams.has('offset')||!Number.isSafeInteger(offset)||offset<0)throw fail('分片偏移无效');
    if(offset!==session.received)throw fail('分片顺序不一致，请重新上传',409);
    session.busy=true;
    try{
@@ -352,7 +354,11 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     if(disk.bavail*disk.bsize<chunk.length){dropBookUpload(uploadId);throw fail('服务器临时存储空间不足，无法继续上传',507)}
     try{
      const handle=await open(session.file,offset===0?'w':'a',0o600);
-     try{await handle.writeFile(chunk)}finally{await handle.close()}
+     try{await handle.writeFile(chunk)}catch(error){
+      // A failed write may have appended a partial chunk; keep the acknowledged offset consistent.
+      try{await handle.truncate(offset)}catch{dropBookUpload(uploadId)}
+      throw error;
+     }finally{await handle.close()}
     }catch(error){
      if(error.code==='ENOSPC'||error.code==='EDQUOT'){dropBookUpload(uploadId);throw fail('服务器临时存储空间不足，无法继续上传',507)}
      throw error;

@@ -15,7 +15,8 @@
 
 识植助手客户端启动后进入 `https://gloriouscarnivorousplants.top/plant-id/`。请使用识植助手自己的账号。客户端需联网，功能和页面布局随服务器上的识植助手版本更新。浏览器打开根域名可选择两个应用。升级服务器后，重新打开客户端即可加载新版页面。
 
-- 安卓 10 或更新版本使用 `PlantId-Android-1.0.1.apk`。
+- 安卓 10 或更新版本使用 `PlantId-Android-1.0.2.apk`。
+  安卓 1.0.2 修正了书籍上传的文件选择器。遇到手机把 PDF 标记为其他类型时，仍可选择文件并按内容验证。 [安卓安装包](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-android-v1.0.2)
 - Windows 10/11 64 位使用 `PlantId-Windows-x64-1.0.1.exe`。
 
 [客户端安装包下载](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-apps-v1.0.1)
@@ -27,16 +28,16 @@
 
 如果安装 1.0.0 时本机 3110 连接失败并回滚，直接安装当前版本。旧版启动入口比较了两种不同的路径，服务可能直接退出。新版支持通过安装程序使用的 current 符号链接启动。
 
-下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.24/plant-id-web-v1.0.24.tar.gz)和[校验文件](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.24/SHA256SUMS)，上传到阿里云服务器的 `/root/leaf-migration/`。在服务器管理员终端执行：
+下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.41/plant-id-web-v1.0.41.tar.gz)和[校验文件](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.41/SHA256SUMS)，上传到阿里云服务器的 `/root/leaf-migration/`。在服务器管理员终端执行：
 
 ```bash
 (
 set -e
 cd /root/leaf-migration
 sha256sum -c SHA256SUMS
-gzip -t plant-id-web-v1.0.24.tar.gz
+gzip -t plant-id-web-v1.0.41.tar.gz
 PLANT_ID_INSTALL_DIR=$(mktemp -d /root/leaf-migration/plant-id-verified.XXXXXX)
-tar -xzf plant-id-web-v1.0.24.tar.gz -C "$PLANT_ID_INSTALL_DIR"
+tar -xzf plant-id-web-v1.0.41.tar.gz -C "$PLANT_ID_INSTALL_DIR"
 (cd "$PLANT_ID_INSTALL_DIR" && sha256sum -c SHA256SUMS)
 bash "$PLANT_ID_INSTALL_DIR/deploy/install.sh"
 )

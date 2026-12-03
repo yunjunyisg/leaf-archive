@@ -158,10 +158,10 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
   $('target').textContent=name;
   const welcome='关于【'+name+'】，你还有哪些方面想要了解/补充？';
   if(greeting)greeting.querySelector('p').textContent=welcome;
-  else greeting=message('植物养护助手',welcome);
+  else greeting=message('植物知识拓展助手',welcome);
  }
  function present(library){
-  $('title').textContent=library?'观察记忆':'植物养护助手';
+  $('title').textContent=library?'观察记忆':'植物知识拓展助手';
   $('target').textContent=library?'我的云端观察':'';
   $('settings').hidden=library;
   dialog.querySelector('.ask-toolbar').hidden=library;
@@ -283,7 +283,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
    if(pending!==current)return;
    const count=gallery?.children.length||0;
    const text=imagesOnly?(count?'找到 '+count+' 张可查看的植物参考图。':'暂时没有可在对话中展示的植物参考图。'):reply.text;
-   const entry=message('植物养护助手',text);
+   const entry=message('植物知识拓展助手',text);
    if(count)entry.append(gallery);
    if(reply.sources?.length){
     const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');

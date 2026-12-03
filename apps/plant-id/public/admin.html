@@ -13,7 +13,7 @@
 <div class="admin-layout">
  <nav class="admin-sidebar" aria-label="管理导航">
   <a href="/plant-id/admin" id="admin-materials-nav">植物资料</a>
-  <a href="/plant-id/admin/books" id="admin-books-nav">书籍导入</a>
+  <a href="/plant-id/admin/books" id="admin-books-nav">书籍导入（PDF）</a>
   <a href="/plant-id/admin/reviews" id="admin-reviews-nav">修改审核</a>
   <a href="/plant-id/admin/sources" id="admin-sources-nav">数据来源</a>
  </nav>
@@ -36,12 +36,14 @@
    <label class="field">自动整理来源链接<textarea name="learnLinks" rows="4" maxlength="22000" placeholder="每行一个公开网页或 PDF 书籍链接"></textarea></label>
    <p class="muted">提交后模型逐条整理公开页面文字、图片和可读取的视频画面。直接 PDF 链接会在后台读取整本书，单份最大 1 GiB。系统会筛选与所填植物匹配的图版，供识别和问答。</p>
    <label class="field" data-mode="books"><span><input type="checkbox" name="fullBook"> 这些来源都是可直接下载的 PDF，按整本导入</span></label>
-   <label class="field" data-mode="books">上传书籍 PDF 文件（最大 1 GiB）<input name="bookFile" type="file" accept=".pdf,application/pdf"></label>
-   <p class="muted" data-mode="books">可直接上传本地 PDF 书籍文件（单本最大 1 GiB，分片流式写入），也可在上方填写可直接下载的 PDF 链接，系统会在后台建立全书全文索引。</p>
+   <label class="field" data-mode="books">上传书籍 PDF（最大 1 GiB）<input name="bookFile" type="file"></label>
+   <p class="muted" data-mode="books">从系统文件列表选择 PDF，也可在上方填写可直接下载的 PDF 链接。系统会在后台建立全书全文索引。</p>
    <div id="learned-sources"></div>
    <div id="existing-attachments"></div>
-   <label class="field" data-mode="plants">添加图片或文件<input name="attachment" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.pdf,.docx,.txt,.md,.csv,.json"></label>
-   <p class="muted" data-mode="plants">可一次选择多份，也可编辑资料继续添加。单个附件最大 5 MiB。UTF-8 文本可直接检索。网页、图片、PDF 和 Word 文件请填写摘录，供识别和问答参考。</p>
+   <label class="field" data-mode="plants">上传图片<input name="attachmentImages" type="file" multiple accept="image/jpeg,image/png,image/webp"></label>
+   <label class="field" data-mode="plants">上传 PDF 附件<input name="attachmentPdfs" type="file" multiple></label>
+   <label class="field" data-mode="plants">上传其他附件<input name="attachmentDocuments" type="file" multiple accept=".docx,.txt,.md,.csv,.json"></label>
+   <p class="muted" data-mode="plants">单个附件最大 5 MiB，可多选，也可编辑资料继续添加。图片、PDF 或 Word 请填写摘录，供识别和问答参考。较大的 PDF 请使用「书籍导入」。</p>
    <p id="upload-status" role="status"></p>
    <button class="button" id="publish-material" type="submit">发布资料</button>
    <button class="subtle" id="cancel-book-upload" type="button" hidden>取消上传</button>

@@ -26,6 +26,8 @@ for(const node of document.querySelectorAll('[data-mode]')){
 }
 const jsonOptions=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 const bookUploadLimit=1024*1024*1024;
+const attachmentInputs=['attachmentImages','attachmentPdfs','attachmentDocuments'].map(name=>form.elements[name]);
+const uploadedAttachments=new WeakSet();
 let offset=0,loadId=0,editingId=null,pendingFiles=[],pendingBookFile=null,uploadController=null,activeUploadId=null;
 const cancel=$("#cancel-material-edit"),cancelUpload=$("#cancel-book-upload"),existing=$("#existing-attachments");
 
@@ -41,9 +43,11 @@ async function api(query='',options,resource='materials'){
   location.replace('/plant-id/');
   throw Error('登录已失效');
  }
- const data=await response.json();
- if(!response.ok)throw Error(data.error||'请求未完成，请重试');
- return data;
+ if(!response.ok){
+  const data=await response.json().catch(()=>null);
+  throw Object.assign(Error(data?.error||'请求未完成，请重试'),{status:response.status});
+ }
+ return response.json();
 }
 function sourceLabel(url){
  if(/^https?:\/\//i.test(url))return new URL(url).hostname;
@@ -165,41 +169,57 @@ function renderSources(item){
 }
 cancel.onclick=()=>{resetForm();status.textContent=''};
 cancelUpload.onclick=()=>{if(uploadController){cancelUpload.disabled=true;uploadController.abort()}};
-form.elements.attachment.onchange=()=>{
- pendingFiles=Array.from(form.elements.attachment.files);
- status.textContent=pendingFiles.length?'已选择 '+pendingFiles.length+' 份附件。':'';
-};
-if(form.elements.bookFile){
- form.elements.bookFile.onchange=()=>{
-  const file=form.elements.bookFile.files[0]||null;
-  if(!file){pendingBookFile=null;status.textContent='';return}
-  if(!/\.pdf$/i.test(file.name)){
-   pendingBookFile=null;form.elements.bookFile.value='';
-   status.textContent='请选择 .pdf 格式的书籍文件。';
-   return;
-  }
-  if(file.size>bookUploadLimit){
-   pendingBookFile=null;form.elements.bookFile.value='';
-   status.textContent='书籍 PDF 文件不能超过 1 GiB。';
-   return;
-  }
-  pendingBookFile=file;
-  status.textContent='已选择书籍 PDF：'+file.name+'（'+(file.size/1048576).toFixed(1)+' MiB）';
+for(const input of attachmentInputs){
+ input.onchange=()=>{
+  pendingFiles=attachmentInputs.flatMap(field=>[...field.files].filter(file=>!uploadedAttachments.has(file)));
+  status.textContent=pendingFiles.length?'已选择 '+pendingFiles.length+' 份附件。':'';
  };
+}
+if(form.elements.bookFile){
+ form.elements.bookFile.onchange=async()=>{
+  const input=form.elements.bookFile,file=input.files[0];
+  pendingBookFile=null;
+  if(!file){status.textContent='';return}
+  if(file.size>bookUploadLimit){
+   input.value='';status.textContent='书籍 PDF 文件不能超过 1 GiB。';return;
+  }
+  status.textContent='正在检查 PDF 文件…';
+  try{
+   const prefix=await file.slice(0,5).text();
+   if(input.files[0]!==file)return;
+   if(prefix!=='%PDF-')throw Error('请选择可读取的 PDF 文件。');
+   pendingBookFile=file;
+   status.textContent='已选择书籍 PDF：'+file.name+'（'+(file.size/1048576).toFixed(1)+' MiB）';
+  }catch(error){
+   if(input.files[0]!==file)return;
+   input.value='';
+   status.textContent=error.message||'无法读取这个文件，请从本地存储重新选择。';
+  }
+ };
+
 }
 async function uploadBookFile(materialId,file){
  uploadController=new AbortController();
  cancelUpload.hidden=false;cancelUpload.disabled=false;
  const totalMiB=(file.size/1048576).toFixed(1);
  try{
-  const init=await api('',{...jsonOptions('POST',{materialId,filename:file.name,size:file.size}),signal:uploadController.signal},'book-uploads');
+  const init=await api('',{...jsonOptions('POST',{materialId,filename:file.name.slice(0,180)||'book.pdf',size:file.size}),signal:uploadController.signal},'book-uploads');
   activeUploadId=init.uploadId;
   let sent=0;
   while(sent<file.size){
    const chunk=file.slice(sent,sent+init.chunkSize);
-   const progress=await api('/'+encodeURIComponent(activeUploadId)+'?offset='+sent,{
-    method:'POST',headers:{'Content-Type':'application/octet-stream'},body:chunk,signal:uploadController.signal,
+   const path='/'+encodeURIComponent(activeUploadId),signal=uploadController.signal;
+   const send=()=>api(path+'?offset='+sent,{
+    method:'POST',headers:{'Content-Type':'application/octet-stream'},body:chunk,signal,
    },'book-uploads');
+   let progress;
+   try{progress=await send()}
+   catch(error){
+    if(signal.aborted||error.status&&error.status<500&&error.status!==409)throw error;
+    const confirmed=await api(path,{signal},'book-uploads');
+    progress=confirmed.received===sent?await send():confirmed;
+   }
+   if(progress.received!==sent+chunk.size)throw Error('无法确认上传进度，请重试。');
    sent=progress.received;
    const pct=Math.min(100,Math.round(sent*100/file.size));
    status.textContent='正在上传书籍 PDF：'+pct+'%（'+(sent/1048576).toFixed(1)+' / '+totalMiB+' MiB）';
@@ -223,16 +243,15 @@ async function uploadBookFile(materialId,file){
 form.onsubmit=async event=>{
  event.preventDefault();
  const data=new FormData(form);
+ for(const input of attachmentInputs)data.delete(input.name);
+ data.delete('bookFile');
  if(!bookMode&&!['chineseName','aliases','latinName'].some(name=>data.get(name).trim())){
   status.textContent='请至少填写一种植物名称。';
   form.elements.chineseName.focus();
   return;
  }
  if(!bookMode&&pendingFiles.some(file=>file.size>5*1024*1024)){status.textContent='单个附件最多 5 MiB。';return}
- if(bookMode&&pendingBookFile){
-  if(!/\.pdf$/i.test(pendingBookFile.name)){status.textContent='请选择 .pdf 格式的书籍文件。';return}
-  if(pendingBookFile.size>bookUploadLimit){status.textContent='书籍 PDF 文件不能超过 1 GiB。';return}
- }
+ if(bookMode&&form.elements.bookFile.files.length&&!pendingBookFile){status.textContent='请等 PDF 校验完成后再提交。';return}
  const links=[...new Set(data.get('learnLinks').split(/\r?\n/).map(link=>link.trim()).filter(Boolean))];
  if(links.length>10){status.textContent='每次最多整理 10 个链接，可随时再添加。';return}
  for(const link of links){
@@ -246,28 +265,35 @@ form.onsubmit=async event=>{
   data.set('link',links[0]);form.elements.link.value=links[0];
  }
  data.delete('learnLinks');
- data.delete('attachment');
- data.delete('bookFile');
  if(bookMode&&pendingBookFile)data.set('pendingBookUpload','1');
- if(!bookMode&&pendingFiles.length)data.set('attachment',pendingFiles[0]);
+ const pdfAttachments=new Set(form.elements.attachmentPdfs.files);
+ const addAttachment=(body,file)=>{
+  const name=pdfAttachments.has(file)&&!/\.pdf$/i.test(file.name)?file.name+'.pdf':file.name;
+  body.set('attachment',file,name);
+ };
  const wasEditing=Boolean(editingId);
  const bookPlaceholder=bookMode&&!wasEditing&&pendingBookFile&&!links.length&&!data.get('note').trim()&&!data.get('link').trim()&&!data.get('sourceDetail').trim();
- submit.disabled=true;cancel.disabled=true;form.elements.attachment.disabled=true;
+ submit.disabled=true;cancel.disabled=true;
+ for(const input of attachmentInputs)input.disabled=true;
  if(form.elements.bookFile)form.elements.bookFile.disabled=true;
  status.textContent=wasEditing?'正在保存…':'正在发布…';
  let saved=false,createdId=null;
  try{
+  for(const file of pendingFiles){
+   if(pdfAttachments.has(file)&&await file.slice(0,5).text()!=='%PDF-')throw Error('请选择可读取的 PDF 文件：'+file.name);
+  }
+  if(!bookMode&&pendingFiles.length)addAttachment(data,pendingFiles[0]);
   const {id}=await api(editingId?'?'+new URLSearchParams({id:editingId}):'',{method:'POST',body:data});
   saved=true;createdId=id;
   editMode(id);
-  if(!bookMode&&pendingFiles.length)pendingFiles.shift();
+  if(!bookMode&&pendingFiles.length)uploadedAttachments.add(pendingFiles.shift());
   for(const checkbox of existing.querySelectorAll('input:checked'))checkbox.closest('.material-edit-attachment').remove();
   while(!bookMode&&pendingFiles.length){
    status.textContent='正在上传附件，剩余 '+pendingFiles.length+' 份。';
    const body=new FormData();
-   body.set('attachment',pendingFiles[0]);
+   addAttachment(body,pendingFiles[0]);
    await api('?'+new URLSearchParams({id,append:'1'}),{method:'POST',body});
-   pendingFiles.shift();
+   uploadedAttachments.add(pendingFiles.shift());
   }
   let queued=0;
   if(bookMode&&pendingBookFile){
@@ -307,7 +333,8 @@ form.onsubmit=async event=>{
   status.textContent=saved?'资料已保存，'+(bookMode?'请重新上传书籍 PDF。':'剩余 '+pendingFiles.length+' 份附件。')+error.message:error.message;
   if(saved)await load(offset);
  }finally{
-  submit.disabled=false;cancel.disabled=false;form.elements.attachment.disabled=false;
+  submit.disabled=false;cancel.disabled=false;
+  for(const input of attachmentInputs)input.disabled=false;
   if(form.elements.bookFile)form.elements.bookFile.disabled=false;
  }
 };
@@ -416,4 +443,4 @@ async function loadBookJobs(){
 }
 if(pageKey==='reviews')loadReviews();
 else if(pageKey==='sources')loadSources();
-else{load();loadBookJobs()}
+else{editMode(null);load();loadBookJobs()}

@@ -270,7 +270,7 @@ function answerDetails(answer,description,{threadId,turnId}){const section=el('a
  if(checkStatus)section.append(el('p',checkStatus,'muted'));
  if(threadId&&turnId){
   const actions=el('div',undefined,'result-ask-row');
-  actions.append(recordQuestionButton('植物养护助手',{threadId,turnId,label:first?.displayName||first?.name}));
+  actions.append(recordQuestionButton('植物知识拓展助手',{threadId,turnId,label:first?.displayName||first?.name}));
   section.append(actions);
  }
  for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');const label=candidate.displayName||candidate.name,latin=candidate.knowledge?.name||candidate.scientificName;name.append(el('h3',label),el('span',[latin===label?'':latin,candidate.rank].filter(Boolean).join(' · '),'scientific'));head.append(name,el('span',candidate.probability+'%','probability'));const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',label+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items]of [['为什么可能',candidate.evidence],['怎么区分',candidate.distinguish]]){const column=el('div');column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);

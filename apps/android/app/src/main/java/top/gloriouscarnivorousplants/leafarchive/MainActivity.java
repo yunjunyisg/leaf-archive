@@ -19,12 +19,12 @@ import java.util.concurrent.ExecutorService;
 public class MainActivity extends Activity {
     private static final String ORIGIN="https://gloriouscarnivorousplants.top";
     private static final String ENTRY=ORIGIN+BuildConfig.ENTRY_PATH;
-    private static final int PICK_PHOTOS=10,SAVE_FILE=11,MAX_FILE=24*1024*1024;
+    private static final int PICK_FILES=10,SAVE_FILE=11,MAX_FILE=24*1024*1024;
     private WebView web;
     private LinearLayout root;
     private TextView notice;
     private Button retryButton;
-    private ValueCallback<Uri[]> photoCallback;
+    private ValueCallback<Uri[]> fileCallback;
     private byte[] pendingFile;
     private String downloadScript;
     private boolean destroyed=false;
@@ -32,6 +32,20 @@ public class MainActivity extends Activity {
 
     static boolean trusted(Uri uri){return uri!=null&&"https".equals(uri.getScheme())&&"gloriouscarnivorousplants.top".equals(uri.getHost())&&(uri.getPort()==-1||uri.getPort()==443)&&uri.getUserInfo()==null&&(!BuildConfig.PLANT_ID||allowedPlantPath(uri.getPath()));}
     static boolean allowedPlantPath(String path){return "/plant-id".equals(path)||(path!=null&&path.startsWith(BuildConfig.ENTRY_PATH));}
+    static boolean imageOnly(String[] acceptedTypes){
+        boolean hasType=false;
+        if(acceptedTypes==null)return false;
+        for(String entry:acceptedTypes){
+            if(entry==null)continue;
+            for(String value:entry.split(",")){
+                String type=value.trim().toLowerCase(java.util.Locale.ROOT);
+                if(type.isEmpty())continue;
+                if(!type.startsWith("image/")&&!type.matches("\\.(png|jpe?g|webp|gif|heic|heif|bmp|avif)"))return false;
+                hasType=true;
+            }
+        }
+        return hasType;
+    }
     private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -74,9 +88,9 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
                 if(!trusted(Uri.parse(view.getUrl()==null?"":view.getUrl()))){callback.onReceiveValue(null);return true;}
-                if(photoCallback!=null)photoCallback.onReceiveValue(null);photoCallback=callback;
-                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("image/*");pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
-                try{startActivityForResult(pick,PICK_PHOTOS);}catch(ActivityNotFoundException e){photoCallback.onReceiveValue(null);photoCallback=null;toast("无法打开照片选择器");}return true;
+                if(fileCallback!=null)fileCallback.onReceiveValue(null);fileCallback=callback;
+                Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType(!BuildConfig.PLANT_ID||imageOnly(params.getAcceptTypes())?"image/*":"*/*");pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,params.getMode()==FileChooserParams.MODE_OPEN_MULTIPLE);
+                try{startActivityForResult(pick,PICK_FILES);}catch(ActivityNotFoundException e){fileCallback.onReceiveValue(null);fileCallback=null;toast("无法打开文件选择器");}return true;
             }
             @Override public boolean onJsAlert(WebView view,String url,String text,JsResult result){if(!trusted(Uri.parse(url))){result.cancel();return true;}new AlertDialog.Builder(MainActivity.this).setTitle(appName).setMessage(text).setPositiveButton("确定",(d,w)->result.confirm()).setOnCancelListener(d->result.cancel()).show();return true;}
             @Override public boolean onJsConfirm(WebView view,String url,String text,JsResult result){if(!trusted(Uri.parse(url))){result.cancel();return true;}new AlertDialog.Builder(MainActivity.this).setTitle("请确认").setMessage(text).setPositiveButton("确定",(d,w)->result.confirm()).setNegativeButton("取消",(d,w)->result.cancel()).setOnCancelListener(d->result.cancel()).show();return true;}
@@ -103,11 +117,11 @@ public class MainActivity extends Activity {
         }).setNegativeButton("取消",null).show();
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);
-        if(request==PICK_PHOTOS&&photoCallback!=null){Uri[] selected=null;if(result==RESULT_OK&&data!=null){if(data.getClipData()!=null){int count=data.getClipData().getItemCount();selected=new Uri[count];for(int i=0;i<count;i++)selected[i]=data.getClipData().getItemAt(i).getUri();}else if(data.getData()!=null)selected=new Uri[]{data.getData()};}photoCallback.onReceiveValue(selected);photoCallback=null;}
+        if(request==PICK_FILES&&fileCallback!=null){Uri[] selected=null;if(result==RESULT_OK&&data!=null){if(data.getClipData()!=null){int count=data.getClipData().getItemCount();selected=new Uri[count];for(int i=0;i<count;i++)selected[i]=data.getClipData().getItemAt(i).getUri();}else if(data.getData()!=null)selected=new Uri[]{data.getData()};}fileCallback.onReceiveValue(selected);fileCallback=null;}
         if(request==SAVE_FILE){byte[] bytes=pendingFile;pendingFile=null;if(result==RESULT_OK&&data!=null&&data.getData()!=null&&bytes!=null){Uri uri=data.getData();io.execute(()->{try(OutputStream output=getContentResolver().openOutputStream(uri)){if(output==null)throw new IOException();output.write(bytes);runOnUiThread(()->toast("文件已保存"));}catch(IOException e){runOnUiThread(()->toast("保存失败，请重试"));}});}}
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);web.saveState(out);}
     @Override protected void onPause(){super.onPause();CookieManager.getInstance().flush();web.onPause();}
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
-    @Override protected void onDestroy(){destroyed=true;if(photoCallback!=null)photoCallback.onReceiveValue(null);pendingFile=null;io.shutdown();web.destroy();super.onDestroy();}
+    @Override protected void onDestroy(){destroyed=true;if(fileCallback!=null)fileCallback.onReceiveValue(null);pendingFile=null;io.shutdown();web.destroy();super.onDestroy();}
 }
