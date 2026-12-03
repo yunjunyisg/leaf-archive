@@ -14,6 +14,15 @@ const globalLookup=globalDatabase.prepare(`SELECT taxa.*,names.synonym FROM name
 const nearbySpecies=globalDatabase.prepare(`SELECT names.name,taxa.id FROM names JOIN taxa USING(id)
  WHERE names.name>=? AND names.name<? AND taxa.rank='species' AND names.synonym=0 LIMIT 4001`);
 const chineseNames=Object.entries(read('chinese-names')).sort((a,b)=>b[0].length-a[0].length);
+const displayNames=new Map(chineseNames.map(([label,latin])=>[normalize(latin),label]));
+const documentedEpithets=new Map();
+for(const {kind,taxon,aliases} of read('horticultural-notes')){
+ if(kind!=='species')continue;
+ const epithet=normalize(taxon).split(' ')[1];
+ if(!aliases.some(alias=>normalize(alias)===epithet))continue;
+ if(!documentedEpithets.has(epithet))documentedEpithets.set(epithet,new Set());
+ documentedEpithets.get(epithet).add(taxon);
+}
 const dataset=read('snapshot');
 const {diagnostics}=read('seed');
 const features=new Map(diagnostics.map(item=>[normalize(item.name),item]));
@@ -108,6 +117,16 @@ function latinHint(raw,context,explicit){
 
 const genusOf=entry=>['genus','species'].includes(entry?.rank)?entry.name.split(' ')[0]:null;
 const publicHint=(input,entry,kind)=>({input,name:entry.name,rank:entry.rank,source:entry.source,sourceName:entry.sourceName,kind});
+function epithetHint(query,context=[]){
+ const epithet=normalize(query);
+ if(!/^[a-z]+(?:-[a-z]+)*$/.test(epithet))return null;
+ const contextual=new Set(context.map(genus=>genus+' '+epithet)
+  .map(name=>findKnowledge(name,'species')).filter(Boolean).map(entry=>entry.name));
+ if(contextual.size===1)return findKnowledge([...contextual][0],'species');
+ if(context.length)return null;
+ const documented=documentedEpithets.get(epithet);
+ return documented?.size===1?findKnowledge([...documented][0],'species'):null;
+}
 
 export async function reviewPlantNames({name,description,previous,commonSearch,signal}){
  const text=description.normalize('NFKC');
@@ -141,6 +160,8 @@ export async function reviewPlantNames({name,description,previous,commonSearch,s
  const labels=[...explicit];
  const embedded=text.match(/(?:学名|名称)[：:]\s*([^，,。；;\n]{2,120})/);
  if(embedded&&labels.length<3)labels.push(embedded[1].trim());
+ const standalone=text.trim().replace(/[？?。]$/,'').trim();
+ if(!name.trim()&&!embedded&&documentedEpithets.has(normalize(standalone)))labels.push(standalone);
  for(const query of labels){
   const common=knownCommon(query);
   if(common){add(query,common,'common');continue}
@@ -151,6 +172,8 @@ export async function reviewPlantNames({name,description,previous,commonSearch,s
    if(genus&&['exact','synonym'].includes(match.kind))context.push(genus);
    continue;
   }
+  const epithet=epithetHint(query,context);
+  if(epithet){add(query,epithet,'epithet');continue}
   // Only an explicitly entered name can leave the server for a common-name search.
   const matches=explicit.includes(query)&&/^[\p{Script=Han}]{2,20}$/u.test(query)
    ?await commonSearch(query,signal).catch(()=>[]):[];
@@ -189,13 +212,31 @@ export function knowledgeContext(description,previous,reviews=[]){
  const records=[...mentionedTaxa.values()].sort((a,b)=>Number(b.rank==='species')-Number(a.rank==='species')).slice(0,8).map(entry=>[entry.name,entry.rank,entry.family].filter(Boolean).join(' / ')).join('\n');
  return '名录与形态资料可用于核对，仍需以本轮可见证据判断。属级特征不能用来强行确认物种，不为这些属预设优先级。\n'+genusHints+
   (records?'\n用户提到或上一轮涉及的植物名录记录：\n'+records:'')+
-  (checks?'\n本轮名称核对（exact=接受名，synonym=异名，expanded=有上下文缩写，spelling=可能的拼写更正，common=俗名线索）。这些只核对名称，需要和观察交叉验证：\n'+checks:'');
+  (checks?'\n本轮名称核对（exact=接受名，synonym=异名，expanded=有上下文缩写，epithet=种加词线索，spelling=可能的拼写更正，common=俗名线索）。这些只核对名称，需要和观察交叉验证：\n'+checks:'');
 }
 
 export function enrichIdentification(answer){
  if(!Array.isArray(answer?.candidates))return answer;
- return {...answer,candidates:answer.candidates.map(candidate=>{
+ const candidates=answer.candidates.map(candidate=>{
   const match=findKnowledge(candidate.scientificName,candidate.rank);
-  return match?{...candidate,knowledge:match}:candidate;
- })};
+  if(!match)return candidate;
+  const displayName=match.rank==='species'?displayNames.get(normalize(match.name))||match.name:'';
+  return {...candidate,knowledge:match,...(displayName?{displayName}:{})};
+ });
+ const nameReview=answer.nameReview?.map(hint=>{
+  if(!['unmatched','epithet'].includes(hint.kind))return hint;
+  const query=normalize(hint.input);
+  const matches=new Map();
+  for(const candidate of candidates){
+   if(candidate.knowledge?.rank!=='species')continue;
+   const raw=normalize(candidate.scientificName).split(' ');
+   if(query!==raw[1]&&query!==normalize(candidate.knowledge.name).split(' ')[1])continue;
+   matches.set(candidate.knowledge.name,candidate.knowledge);
+  }
+  if(matches.size===1)return publicHint(hint.input,[...matches.values()][0],'epithet');
+  if(matches.size>1&&hint.kind==='epithet')return {input:hint.input,kind:'unmatched'};
+  const entry=hint.kind==='unmatched'?epithetHint(hint.input):null;
+  return entry?publicHint(hint.input,entry,'epithet'):hint;
+ });
+ return {...answer,candidates,...(nameReview?{nameReview}:{})};
 }

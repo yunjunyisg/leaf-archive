@@ -107,7 +107,7 @@ suggestionForm.onsubmit=async event=>{
 };
 
 function candidateMaterials(candidate,card){
- const names=[candidate.knowledge?.name||candidate.scientificName,candidate.name].filter(Boolean);
+ const names=[candidate.knowledge?.name||candidate.scientificName,candidate.displayName||candidate.name].filter(Boolean);
  if(!names.length)return;
  const params=new URLSearchParams();
  for(const name of new Set(names))params.append('name',name);
@@ -186,7 +186,7 @@ function candidateKnowledge(entry){
 }
 const nameReviewLabels={
  exact:'名录接受名',synonym:'异名对应的接受名',expanded:'按上下文展开缩写',
- spelling:'可能的拼写更正',common:'俗名线索',unmatched:'暂无明确的名录匹配',
+ epithet:'种加词对应的学名',spelling:'可能的拼写更正',common:'俗名线索',unmatched:'这个输入名称暂未核对到明确学名',
 };
 const identificationRanks={species:'种',genus:'属',family:'科',undetermined:'待定'};
 function appendNameReview(section,reviews){
@@ -250,7 +250,9 @@ function renderAnswer(answer,description,options){
  for(const old of Array.from(results.querySelectorAll('.saved-result')).slice(0,-savedResultLimit))old.remove();
  return item;
 }
-function answerDetails(answer,description,{threadId,turnId}){const section=el('article',undefined,'result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);appendVarietyClues(section,answer.varietyClues);
+function answerDetails(answer,description,{threadId,turnId}){const section=el('article',undefined,'result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);if(!uncertain&&answer.resolution?.rank==='species'&&first?.knowledge?.rank==='species'){
+ section.append(el('h2','最可能是'+first.displayName),el('p',answer.summary,'muted'));
+ }else section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);appendVarietyClues(section,answer.varietyClues);
  if(answer.archiveClues?.length){
   const panel=el('details',undefined,'observations');
   panel.append(el('summary','植藏分类线索'),el('p','以下学名来自植藏分类索引，并已在公开名录核对。请结合本轮照片判断。','muted'));
@@ -267,11 +269,11 @@ function answerDetails(answer,description,{threadId,turnId}){const section=el('a
  if(checkStatus)section.append(el('p',checkStatus,'muted'));
  if(threadId&&turnId){
   const actions=el('div',undefined,'result-ask-row');
-  actions.append(recordQuestionButton('植物养护助手',{threadId,turnId,label:answer.candidates[0]?.name}));
+  actions.append(recordQuestionButton('植物养护助手',{threadId,turnId,label:first?.displayName||first?.name}));
   section.append(actions);
  }
- for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');name.append(el('h3',candidate.name),el('span',[candidate.knowledge?.name||candidate.scientificName,candidate.rank].filter(Boolean).join(' · '),'scientific'));head.append(name,el('span',candidate.probability+'%','probability'));const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',candidate.name+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items]of [['为什么可能',candidate.evidence],['怎么区分',candidate.distinguish]]){const column=el('div');column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);
- if(threadId&&turnId)card.append(recordQuestionButton('询问这株植物',{threadId,turnId,candidateIndex,label:candidate.name||candidate.scientificName}));if(candidate.description){const profile=el('div',undefined,'candidate-description');profile.append(el('h4','植物描述'),el('p',candidate.description),el('small','模型整理的典型特征'));card.append(profile)}card.append(candidateReference(candidate),evidence);if(candidate.knowledge)card.append(candidateKnowledge(candidate.knowledge));section.append(card);candidateMaterials(candidate,card)}const other=el('div',undefined,'other');other.append(el('span','其他可能 / 证据不足'),el('strong',answer.otherProbability+'%'));section.append(other);const details=el('details',undefined,'observations');details.append(el('summary','查看本轮观察与待确认特征'));for(const [title,items]of [['照片中可见',answer.observations.visible],['用户描述',answer.observations.described],['待确认',answer.observations.uncertain]]){details.append(el('strong',title));appendList(details,items)}section.append(details);if(answer.followUp.length){const follow=el('div',undefined,'follow-up');follow.append(el('h3','下一步，拍清这些特征'));appendList(follow,answer.followUp);section.append(follow)}section.append(el('p','百分比是当前证据下的粗略估计，会随补充信息变化。','muted'));return section}
+ for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');const label=candidate.displayName||candidate.name,latin=candidate.knowledge?.name||candidate.scientificName;name.append(el('h3',label),el('span',[latin===label?'':latin,candidate.rank].filter(Boolean).join(' · '),'scientific'));head.append(name,el('span',candidate.probability+'%','probability'));const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',label+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items]of [['为什么可能',candidate.evidence],['怎么区分',candidate.distinguish]]){const column=el('div');column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);
+ if(threadId&&turnId)card.append(recordQuestionButton('询问这株植物',{threadId,turnId,candidateIndex,label:label||candidate.scientificName}));if(candidate.description){const profile=el('div',undefined,'candidate-description');profile.append(el('h4','植物描述'),el('p',candidate.description),el('small','模型整理的典型特征'));card.append(profile)}card.append(candidateReference(candidate),evidence);if(candidate.knowledge)card.append(candidateKnowledge(candidate.knowledge));section.append(card);candidateMaterials(candidate,card)}const other=el('div',undefined,'other');other.append(el('span','其他可能 / 证据不足'),el('strong',answer.otherProbability+'%'));section.append(other);const details=el('details',undefined,'observations');details.append(el('summary','查看本轮观察与待确认特征'));for(const [title,items]of [['照片中可见',answer.observations.visible],['用户描述',answer.observations.described],['待确认',answer.observations.uncertain]]){details.append(el('strong',title));appendList(details,items)}section.append(details);if(answer.followUp.length){const follow=el('div',undefined,'follow-up');follow.append(el('h3','下一步，拍清这些特征'));appendList(follow,answer.followUp);section.append(follow)}section.append(el('p','百分比是当前证据下的粗略估计，会随补充信息变化。','muted'));return section}
 async function openRecord(id){
  if(state.busy||!state.user)return;
  const token=++state.epoch;

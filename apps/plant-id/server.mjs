@@ -73,12 +73,12 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(turnId!==null&&!recordId(turnId))throw fail('识别结果无效',400,'ask_record_required');
   const saved=askTurn.get(threadId,owner,turnId,turnId);
   if(!saved)throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
-  const answer=JSON.parse(saved.answer);
+  const answer=enrichIdentification(JSON.parse(saved.answer));
   const candidates=Array.isArray(answer.candidates)?answer.candidates.slice(0,4):[];
   if(candidateIndex!==undefined&&(!Number.isInteger(candidateIndex)||!candidates[candidateIndex]))throw fail('这条记录中没有该候选植物');
   const name=candidate=>String(candidate?.scientificName||candidate?.name||'').trim().slice(0,120);
   const candidate=candidates[candidateIndex??0],plant=name(candidate);
-  const subject=observationSubject(plant,typeof candidate?.rank==='string'?candidate.rank:'',String(candidate?.name||'').slice(0,120),threadId);
+  const subject=observationSubject(plant,typeof candidate?.rank==='string'?candidate.rank:'',String(candidate?.displayName||candidate?.name||'').slice(0,120),threadId);
   const record={summary:String(answer.summary||'').slice(0,1000),candidates:candidates.map(name).filter(Boolean)};
   return {saved,plant,rank:typeof candidate?.rank==='string'?candidate.rank:'',subject,record};
  }

@@ -260,6 +260,34 @@ test('name review resolves accepted names, synonyms and bounded spelling suggest
  assert.equal(inline[0].name,'Rosa chinensis');
 });
 
+test('species results reconcile ordensis with the verified name in new and historical records',async()=>{
+ const species={...answer,summary:'照片显示茅膏菜属植物，符合drosera ordensis特征',
+  resolution:{rank:'species',reason:'可见叶柄及毛被'},
+  candidates:[{...answer.candidates[0],name:'茅膏菜',scientificName:'Drosera ordensis',rank:'种'}]};
+ const f=await fixture({fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify(species)}}]})});
+ try{
+  const {cookie}=await f.register();
+  const result=await f.request('api/identify',{method:'POST',cookie,body:f.form({text:'',plantName:'ordensis'})});
+  assert.equal(result.status,200);
+  const {answer:current,threadId,turnId}=await result.json();
+  assert.equal(current.candidates[0].displayName,'银匙茅膏菜');
+  assert.equal(current.nameReview[0].kind,'epithet');
+  assert.equal(current.nameReview[0].name,'Drosera ordensis');
+  assert.equal(current.nameReview[0].source,'https://www.worldfloraonline.org/taxon/wfo-0000946083');
+  f.app.sql.prepare('UPDATE turns SET answer=? WHERE id=?').run(JSON.stringify({
+   ...species,nameReview:[{input:'ordensis',kind:'unmatched'}],
+  }),turnId);
+  const history=await (await f.request('api/threads/'+threadId,{cookie})).json();
+  assert.equal(history.turns[0].answer.nameReview[0].name,'Drosera ordensis');
+  assert.equal(history.turns[0].answer.candidates[0].displayName,'银匙茅膏菜');
+  const textOnly=await(await f.request('api/identify',{method:'POST',cookie,body:f.form({text:'ordensis',images:[]})})).json();
+  assert.equal(textOnly.answer.resolution.rank,'undetermined');
+  assert.equal(textOnly.answer.nameReview[0].name,'Drosera ordensis');
+  const ambiguous=await reviewPlantNames({name:'chinensis',description:'',commonSearch:async()=>[]});
+  assert.deepEqual(ambiguous,[{input:'chinensis',kind:'unmatched'}]);
+ }finally{await f.close()}
+});
+
 test('follow-up uses the prior genus and new evidence to support a species result',async()=>{
  const payloads=[];
  const genus={...answer,candidates:[{...answer.candidates[0],name:'猪笼草属',scientificName:'Nepenthes',rank:'属'}],resolution:{rank:'genus',reason:'只看清叶端卷须和笼口'}};
