@@ -714,6 +714,64 @@ test('player corrections need approval and imported media is grounded in adminis
  }finally{await f.close()}
 });
 
+test('materials support multiple manual source links with add/remove persistence and catalog indexing',async()=>{
+ const capensis={...answer,summary:'可能是好望角茅膏菜',resolution:{rank:'species',reason:'带状叶片。'},
+  candidates:[{name:'好望角茅膏菜',scientificName:'Drosera capensis',rank:'种',probability:90,evidence:['带状叶'],distinguish:['核对托叶']}],otherProbability:10};
+ const f=await fixture({
+  fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify(capensis)}}]}),
+  dshAnswer:async()=>({text:'植物学形态说明',model:'test'}),
+ });
+ try{
+  const admin=await f.register('multi_link_admin'),reader=await f.register('multi_link_reader');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  const adminHtml=await(await f.request('admin',{cookie:admin.cookie})).text();
+  assert.match(adminHtml,/id="add-material-link"/);
+  assert.match(adminHtml,/id="material-links"/);
+  assert.equal((adminHtml.match(/class="material-link-row"/g)||[]).length,1);
+  const bad=new FormData();
+  bad.set('latinName','Drosera capensis');bad.set('title','多来源资料');bad.append('link','not-a-url');
+  assert.equal((await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:bad})).status,400);
+  const form=new FormData();
+  form.set('latinName','Drosera capensis');
+  form.set('title','多来源参考集合');
+  form.set('note','腺毛细长，叶呈带状');
+  form.append('link','https://www.iplant.cn/info/Drosera');
+  form.append('link','');
+  form.append('link','https://bilibili.com/video/BV1xx411c7mD');
+  form.append('link','https://www.iplant.cn/info/Drosera');
+  form.append('link','https://example.org/capensis-notes');
+  const created=await f.request('api/admin/materials',{method:'POST',cookie:admin.cookie,body:form});
+  assert.equal(created.status,201);
+  const {id}=await created.json();
+  const expected=['https://www.iplant.cn/info/Drosera','https://bilibili.com/video/BV1xx411c7mD','https://example.org/capensis-notes'];
+  const adminList=await(await f.request('api/admin/materials',{cookie:admin.cookie})).json();
+  assert.deepEqual(adminList.items.find(item=>item.id===id).links,expected);
+  assert.equal(adminList.items.find(item=>item.id===id).link,expected[0]);
+  const playerMats=await(await f.request('api/materials?name=Drosera+capensis',{cookie:reader.cookie})).json();
+  assert.deepEqual(playerMats.items[0].links,expected);
+  const catalog=async category=>(await(await f.request('api/admin/source-catalog?'+new URLSearchParams({category}),{cookie:admin.cookie})).json());
+  assert.ok((await catalog('中国植物志')).items.some(item=>item.materialId===id&&item.url===expected[0]));
+  assert.ok((await catalog('哔哩哔哩')).items.some(item=>item.materialId===id&&item.url===expected[1]));
+  assert.ok((await catalog('example.org')).items.some(item=>item.materialId===id&&item.url===expected[2]));
+  const edit=new FormData();
+  edit.set('latinName','Drosera capensis');
+  edit.set('title','多来源参考集合');
+  edit.set('note','腺毛细长，叶呈带状');
+  edit.append('link','https://bilibili.com/video/BV1xx411c7mD');
+  edit.append('link','https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:322002-1');
+  assert.equal((await f.request('api/admin/materials?id='+id,{method:'POST',cookie:admin.cookie,body:edit})).status,200);
+  const updated=await(await f.request('api/materials?name=Drosera+capensis',{cookie:reader.cookie})).json();
+  assert.deepEqual(updated.items[0].links,['https://bilibili.com/video/BV1xx411c7mD','https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:322002-1']);
+  assert.equal(updated.items[0].link,'https://bilibili.com/video/BV1xx411c7mD');
+  const chatStarted=await(await f.request('api/chats',{method:'POST',cookie:reader.cookie,headers:{'Content-Type':'application/json'},body:JSON.stringify({plantName:'Drosera capensis'})})).json();
+  const askRes=await f.request('api/ask',{method:'POST',cookie:reader.cookie,headers:{'Content-Type':'application/json'},body:JSON.stringify({chatId:chatStarted.chat.id,question:'形态如何？',apiKey:'sk-test-123456'})});
+  assert.equal(askRes.status,200);
+  const askJson=await askRes.json();
+  assert.ok(askJson.sources.some(item=>item.url==='https://bilibili.com/video/BV1xx411c7mD'));
+  assert.ok(askJson.sources.some(item=>item.url==='https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:322002-1'));
+ }finally{await f.close()}
+});
+
 test('species-first recognition includes a verified comparison photo in one call and filters conflicting genus cards',async()=>{
  const firstName='Drosera ordensis';
  const species={...answer,summary:'优先考虑银匙茅膏菜',

@@ -671,7 +671,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     const targetOk=chat?Boolean(chats.get(user.id,chat.id)):Boolean(askTurn.get(threadId,user.id,saved.id,saved.id));
     if(!targetOk)throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
     if(!verified&&rememberKey&&submittedKey!==undefined&&!request.signal.aborted)askCredentials.save(user.id,route,apiKey);
-    const sources=uniqueSources([...evidence,...materials.matches(materialNames).map(item=>({title:item.title,url:item.link||item.file})),...knowledge.flatMap(entry=>[
+    const sources=uniqueSources([...evidence,...materials.matches(materialNames).flatMap(item=>item.links?.length?item.links.map(url=>({title:item.title,url})):[{title:item.title,url:item.link||item.file}]),...knowledge.flatMap(entry=>[
      {title:entry.name+' · '+entry.sourceName,url:entry.source},
      ...(entry.traits?[{title:entry.traits.sourceName,url:entry.traits.source}]:[]),
     ])]);

@@ -214,6 +214,13 @@ footer{
 .material-names legend{padding:0;margin:0 0 4px;font-weight:650}
 .material-edit-attachment{display:flex;gap:12px;justify-content:space-between;align-items:baseline;overflow-wrap:anywhere;padding:8px 0;border-bottom:1px solid var(--line)}
 .material-edit-attachment label{flex:none}
+.material-links-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.material-link-add{padding:5px 10px;font-size:13px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--green)}
+.material-link-list{display:grid;gap:8px;margin-top:9px}
+.material-link-row{display:flex;gap:8px;align-items:center}
+.material-link-row input:not([type=checkbox]){margin-top:0;flex:1;min-width:0}
+.material-link-remove{flex:none;width:44px;min-height:44px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:18px;line-height:1;color:var(--muted)}
+.material-link-remove:hover{color:#9e442f;border-color:#d8b5ad;background:#fcf6f4}
 
 .admin-layout{width:min(1040px,calc(100% - 2 * var(--gutter)));margin:24px auto;display:grid;grid-template-columns:155px minmax(0,1fr);gap:20px;align-items:start}
 .admin-layout .admin-main{width:100%;margin:0}

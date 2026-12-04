@@ -24,6 +24,16 @@ function value(form,name,max){
  return raw.trim();
 }
 
+function validSourceLink(raw){
+ if(typeof raw!=='string'||raw.trim().length>2048)throw fail('资料字段过长或格式不正确');
+ const trimmed=raw.trim();
+ if(!trimmed)return '';
+ let url;
+ try{url=new URL(trimmed)}catch{throw fail('请输入完整的网址')}
+ if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw fail('网址需使用 HTTP 或 HTTPS，且不包含登录凭据');
+ return url.href;
+}
+
 function readMaterial(form){
  const chineseName=value(form,'chineseName',150);
  const latinName=value(form,'latinName',150);
@@ -36,19 +46,21 @@ function readMaterial(form){
  ];
  const taxon=latinName||chineseName||aliases[0]||value(form,'taxon',150);
  const title=value(form,'title',150),note=value(form,'note',6000);
- const inputLink=value(form,'link',2048);
- let link='';
- if(inputLink){
-  let url;
-  try{url=new URL(inputLink)}catch{throw fail('请输入完整的网址')}
-  if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw fail('网址需使用 HTTP 或 HTTPS，且不包含登录凭据');
-  link=url.href;
+ const links=[];
+ const seen=new Set();
+ for(const raw of [...form.getAll('link'),...form.getAll('links')]){
+  const normalized=validSourceLink(raw);
+  if(!normalized||seen.has(normalized))continue;
+  seen.add(normalized);
+  links.push(normalized);
  }
+ if(links.length>20)throw fail('每条资料最多填写 20 个来源链接');
+ const link=links[0]||'';
  const sourceKind=value(form,'sourceKind',20),sourceDetail=value(form,'sourceDetail',300);
  if(sourceKind&&sourceKind!=='book')throw fail('来源类型无效');
  if(!title)throw fail('请填写资料标题');
  if(!taxon&&sourceKind!=='book')throw fail('请至少填写一种植物名称，并填写资料标题');
- return {taxon:taxon?(findKnowledge(taxon)?.name||taxon):'',names,title,note,link,sourceKind,sourceDetail};
+ return {taxon:taxon?(findKnowledge(taxon)?.name||taxon):'',names,title,note,link,links,sourceKind,sourceDetail};
 }
 
 async function readAttachment(form){
@@ -91,6 +103,12 @@ export function createMaterials(sql,now){
   PRIMARY KEY(material_id,position)
  );
  CREATE INDEX IF NOT EXISTS library_material_names_search ON library_material_names(name_key,material_id);
+ CREATE TABLE IF NOT EXISTS library_material_links(
+  material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, url TEXT NOT NULL,
+  PRIMARY KEY(material_id,position)
+ );
+ CREATE INDEX IF NOT EXISTS library_material_links_url ON library_material_links(material_id,url);
  CREATE TABLE IF NOT EXISTS library_material_attachments(
   id TEXT PRIMARY KEY, material_id TEXT NOT NULL REFERENCES library_materials(id) ON DELETE CASCADE,
   filename TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, attachment BLOB NOT NULL, excerpt TEXT NOT NULL
@@ -133,6 +151,9 @@ export function createMaterials(sql,now){
  const current=sql.prepare(`SELECT ${columns} FROM library_materials WHERE id=?`);
  const update=sql.prepare('UPDATE library_materials SET taxon_key=?,taxon=?,title=?,note=?,link=? WHERE id=?');
  const resetNames=sql.prepare('DELETE FROM library_material_names WHERE material_id=?');
+ const readLinks=sql.prepare('SELECT url FROM library_material_links WHERE material_id=? ORDER BY position');
+ const resetLinks=sql.prepare('DELETE FROM library_material_links WHERE material_id=?');
+ const insertLink=sql.prepare('INSERT INTO library_material_links VALUES (?,?,?)');
  const removeAttachment=sql.prepare('DELETE FROM library_material_attachments WHERE id=? AND material_id=?');
  const clearLegacy=sql.prepare("UPDATE library_materials SET filename='',mime='',size=0,attachment=NULL,excerpt='' WHERE id=?");
  const insertAttachment=sql.prepare('INSERT INTO library_material_attachments VALUES (?,?,?,?,?,?,?)');
@@ -168,9 +189,13 @@ export function createMaterials(sql,now){
   if(row.filename)entries.unshift(row);
   return entries.map(({id,filename,mime,size})=>({id,filename,size,file:filePath(id),image:mime.startsWith('image/')}));
  }
+ function materialLinks(row){
+  const list=readLinks.all(row.id).map(entry=>entry.url).filter(Boolean);
+  return list.length?list:(row.link?[row.link]:[]);
+ }
  function expose({mime,...row}){
-  const names=readNames.all(row.id),files=attachments({...row,mime}),first=files[0],label=sourceLabel.get(row.id);
-  return {...row,chineseName:names.find(name=>name.kind==='chineseName')?.name||'',
+  const names=readNames.all(row.id),files=attachments({...row,mime}),first=files[0],label=sourceLabel.get(row.id),links=materialLinks(row);
+  return {...row,link:links[0]||'',links,chineseName:names.find(name=>name.kind==='chineseName')?.name||'',
    latinName:names.find(name=>name.kind==='latinName')?.name||'',
    aliases:names.filter(name=>name.kind==='alias').map(name=>name.name),
    sourceKind:label?.kind||'',sourceDetail:label?.detail||'',learned:learned.all(row.id),revision:revision(row),attachments:files,filename:first?.filename||'',
@@ -179,6 +204,10 @@ export function createMaterials(sql,now){
  function saveNames(id,names){
   resetNames.run(id);
   names.forEach(({kind,name},position)=>insertName.run(id,position,kind,name,key(name)));
+ }
+ function saveLinks(id,links){
+  resetLinks.run(id);
+  links.forEach((url,position)=>insertLink.run(id,position,url));
  }
  function saveAttachment(id,materialId,file){
   insertAttachment.run(id,materialId,file.filename,file.mime,file.bytes.length,file.bytes,file.excerpt);
@@ -273,9 +302,10 @@ export function createMaterials(sql,now){
     if(approve){
      const row=current.get(request.material_id);
      if(revision(row)!==request.base_revision)throw fail('资料已变化，请驳回并让玩家重新提交',409);
-     const edited={...row,...JSON.parse(request.changes)};
+     const changes=JSON.parse(request.changes),edited={...row,...changes};
      if(!edited.note&&!edited.link&&!sourceLabel.get(row.id)?.detail&&!attachments(row).length&&!learned.all(row.id).length)throw fail('请至少保留正文、来源或附件',409);
      applyEdits.run(edited.title,edited.note,edited.link,row.id);
+     if(Object.hasOwn(changes,'link'))saveLinks(row.id,edited.link?[edited.link]:[]);
     }
     decide.run(approve?'approved':'rejected',now(),id);
    });
@@ -304,6 +334,7 @@ export function createMaterials(sql,now){
      }
     }else insert.run(materialId,key(item.taxon),item.taxon,item.title,item.note,item.link,'','',0,null,'',now());
     saveNames(materialId,item.names);
+    saveLinks(materialId,item.links);
     if(!row||form.has('sourceKind')||form.has('sourceDetail'))setSourceLabel.run(materialId,item.sourceKind,item.sourceDetail);
     if(file)saveAttachment(id?randomUUID():materialId,materialId,file);
     return materialId;
@@ -325,7 +356,7 @@ export function createMaterials(sql,now){
    const fileId=row.filename?row.id:firstAttachment.get(row.id)?.id;
    const sources=learned.all(row.id).slice(0,3).map(source=>({kind:'admin-learned',title:row.title+' · 来源整理',taxon:row.taxon,text:source.note.slice(0,800),url:source.url}));
    if(text)sources.unshift({kind:'admin-material',title:row.title,taxon:row.taxon,text,
-    url:row.link||(fileId?filePath(fileId):'')});
+    url:materialLinks(row)[0]||(fileId?filePath(fileId):'')});
    return sources;
   }).slice(0,4),
   file(id){

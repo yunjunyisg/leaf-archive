@@ -133,7 +133,8 @@ function candidateMaterials(candidate,card){
     link.href=url;link.target='_blank';link.rel='noopener noreferrer';
     parent.append(link);
    };
-   if(item.link)addLink(links,'查看来源',item.link);
+   const itemLinks=item.links?.length?item.links:(item.link?[item.link]:[]);
+   itemLinks.forEach((url,index)=>addLink(links,itemLinks.length>1?'查看来源 '+(index+1):'查看来源',url));
    for(const file of documents){
     const row=el('div',undefined,'material-entry');
     addLink(row,file.filename,file.file);

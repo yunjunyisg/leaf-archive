@@ -30,6 +30,37 @@ const attachmentInputs=['attachmentImages','attachmentPdfs','attachmentDocuments
 const uploadedAttachments=new WeakSet();
 let offset=0,loadId=0,editingId=null,pendingFiles=[],pendingBookFile=null,uploadController=null,activeUploadId=null;
 const cancel=$("#cancel-material-edit"),cancelUpload=$("#cancel-book-upload"),existing=$("#existing-attachments");
+const linkList=$('#material-links'),addLink=$('#add-material-link'),maxManualLinks=20;
+
+function createLinkRow(value=''){
+ const row=el('div',undefined,'material-link-row');
+ const input=el('input');
+ input.name='link';input.type='url';input.maxLength=2048;input.placeholder='https://';input.value=value;
+ input.setAttribute('aria-label','来源链接');
+ const remove=el('button','×','subtle material-link-remove');
+ remove.type='button';remove.title='删除此链接';remove.setAttribute('aria-label','删除来源链接');
+ remove.onclick=()=>{
+  if(linkList.children.length>1){row.remove();updateLinkControls()}
+  else{input.value='';input.focus()}
+ };
+ row.append(input,remove);
+ return row;
+}
+function linkInputs(){return [...linkList.querySelectorAll('input[name="link"]')]}
+function linkRemovers(){return [...linkList.querySelectorAll('.material-link-remove')]}
+function updateLinkControls(){if(addLink)addLink.disabled=linkList.children.length>=maxManualLinks}
+function setManualLinks(urls=[]){
+ const values=Array.isArray(urls)&&urls.length?urls.slice(0,maxManualLinks):[''];
+ linkList.replaceChildren(...values.map(url=>createLinkRow(url||'')));
+ updateLinkControls();
+}
+if(addLink)addLink.onclick=()=>{
+ if(linkList.children.length>=maxManualLinks){status.textContent='每条资料最多添加 '+maxManualLinks+' 个来源链接。';return}
+ const row=createLinkRow('');
+ linkList.append(row);
+ updateLinkControls();
+ row.querySelector('input')?.focus();
+};
 
 function el(tag,value,className){
  const node=document.createElement(tag);
@@ -67,7 +98,8 @@ function itemCard(item){
  if(item.note)row.append(el('p',item.note));
  if(item.attachments.length)row.append(el('p','附件 '+item.attachments.length+' 份','muted'));
  const controls=el('div',undefined,'variety-links');
- if(item.link)controls.append(materialLink('来源链接',item.link));
+ const itemLinks=item.links?.length?item.links:(item.link?[item.link]:[]);
+ itemLinks.forEach((url,index)=>controls.append(materialLink(itemLinks.length>1?'来源链接 '+(index+1):'来源链接',url)));
  const edit=el('button','编辑','subtle');
  edit.type='button';edit.setAttribute('aria-label','编辑 '+item.title);
  edit.onclick=()=>{if(!submit.disabled)beginEdit(item)};
@@ -117,6 +149,7 @@ function editMode(id){
 function resetForm(){
  form.reset();
  if(bookMode){form.elements.sourceKind.value='book';form.elements.fullBook.checked=true}
+ setManualLinks([]);
  existing.replaceChildren();
  learned.replaceChildren();
  pendingFiles=[];
@@ -130,7 +163,8 @@ function beginEdit(item){
  form.elements.chineseName.value=item.chineseName||(/^[\p{Script=Han}]/u.test(legacyName)?legacyName:'');
  form.elements.latinName.value=item.latinName||(form.elements.chineseName.value?'':legacyName);
  form.elements.aliases.value=item.aliases.join('、');
- for(const name of ['title','link','note','sourceKind','sourceDetail'])form.elements[name].value=item[name];
+ for(const name of ['title','note','sourceKind','sourceDetail'])form.elements[name].value=item[name];
+ setManualLinks(item.links?.length?item.links:(item.link?[item.link]:[]));
  for(const file of item.attachments){
   const row=el('div',undefined,'material-edit-attachment');
   const label=el('label'),remove=el('input');
@@ -252,6 +286,21 @@ form.onsubmit=async event=>{
  }
  if(!bookMode&&pendingFiles.some(file=>file.size>5*1024*1024)){status.textContent='单个附件最多 5 MiB。';return}
  if(bookMode&&form.elements.bookFile.files.length&&!pendingBookFile){status.textContent='请等 PDF 校验完成后再提交。';return}
+ const manualLinks=[],manualSeen=new Set();
+ for(const input of linkInputs()){
+  const raw=input.value.trim();
+  if(!raw)continue;
+  let url;
+  try{url=new URL(raw)}catch{}
+  if(!url||!['http:','https:'].includes(url.protocol)||url.username||url.password||raw.length>2048){
+   status.textContent='请检查来源链接，填写完整的 HTTP 或 HTTPS 网址。';
+   input.focus();
+   return;
+  }
+  if(!manualSeen.has(url.href)){manualSeen.add(url.href);manualLinks.push(url.href)}
+ }
+ data.delete('link');
+ for(const url of manualLinks)data.append('link',url);
  const links=[...new Set(data.get('learnLinks').split(/\r?\n/).map(link=>link.trim()).filter(Boolean))];
  if(links.length>10){status.textContent='每次最多整理 10 个链接，可随时再添加。';return}
  for(const link of links){
@@ -261,8 +310,8 @@ form.onsubmit=async event=>{
    status.textContent='请检查来源链接，每行填一个完整的网址。';return;
   }
  }
- if(links.length&&!data.get('link').trim()&&!data.get('note').trim()&&!pendingFiles.length&&!pendingBookFile&&!editingId){
-  data.set('link',links[0]);form.elements.link.value=links[0];
+ if(links.length&&!manualLinks.length&&!data.get('note').trim()&&!pendingFiles.length&&!pendingBookFile&&!editingId){
+  manualLinks.push(links[0]);setManualLinks([links[0]]);data.set('link',links[0]);
  }
  data.delete('learnLinks');
  if(bookMode&&pendingBookFile)data.set('pendingBookUpload','1');
@@ -272,8 +321,11 @@ form.onsubmit=async event=>{
   body.set('attachment',file,name);
  };
  const wasEditing=Boolean(editingId);
- const bookPlaceholder=bookMode&&!wasEditing&&pendingBookFile&&!links.length&&!data.get('note').trim()&&!data.get('link').trim()&&!data.get('sourceDetail').trim();
+ const bookPlaceholder=bookMode&&!wasEditing&&pendingBookFile&&!links.length&&!data.get('note').trim()&&!manualLinks.length&&!data.get('sourceDetail').trim();
  submit.disabled=true;cancel.disabled=true;
+ if(addLink)addLink.disabled=true;
+ for(const button of linkRemovers())button.disabled=true;
+ for(const input of linkInputs())input.disabled=true;
  for(const input of attachmentInputs)input.disabled=true;
  if(form.elements.bookFile)form.elements.bookFile.disabled=true;
  status.textContent=wasEditing?'正在保存…':'正在发布…';
@@ -334,6 +386,9 @@ form.onsubmit=async event=>{
   if(saved)await load(offset);
  }finally{
   submit.disabled=false;cancel.disabled=false;
+  for(const button of linkRemovers())button.disabled=false;
+  for(const input of linkInputs())input.disabled=false;
+  updateLinkControls();
   for(const input of attachmentInputs)input.disabled=false;
   if(form.elements.bookFile)form.elements.bookFile.disabled=false;
  }
@@ -443,4 +498,4 @@ async function loadBookJobs(){
 }
 if(pageKey==='reviews')loadReviews();
 else if(pageKey==='sources')loadSources();
-else{editMode(null);load();loadBookJobs()}
+else{setManualLinks([]);editMode(null);load();loadBookJobs()}

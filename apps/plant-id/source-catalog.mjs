@@ -46,14 +46,20 @@ export function createSourceCatalog(sql){
   try{return category(url,kind)}catch{return '其他来源'}
  });
  const sources=`WITH sources AS (
+  SELECT m.id AS materialId,m.title,m.taxon,ml.url,coalesce(x.detail,'') AS detail,
+   library_source_category(ml.url,CASE WHEN x.kind='book' THEN 'book' ELSE '' END) AS category,'手动登记' AS mode,m.created
+  FROM library_material_links ml JOIN library_materials m ON m.id=ml.material_id
+  LEFT JOIN library_source_labels x ON x.material_id=m.id
+  UNION ALL
   SELECT m.id AS materialId,m.title,m.taxon,m.link AS url,coalesce(x.detail,'') AS detail,
    library_source_category(m.link,CASE WHEN x.kind='book' THEN 'book'
     WHEN m.note='' AND (m.size>0 OR EXISTS (SELECT 1 FROM library_material_attachments a WHERE a.material_id=m.id)) THEN 'attachment'
     ELSE '' END) AS category,'手动登记' AS mode,m.created
   FROM library_materials m LEFT JOIN library_source_labels x ON x.material_id=m.id
-  WHERE x.kind='book' OR x.detail<>'' OR m.note<>'' OR m.size>0
+  WHERE NOT EXISTS (SELECT 1 FROM library_material_links ml WHERE ml.material_id=m.id)
+   AND (x.kind='book' OR x.detail<>'' OR m.note<>'' OR m.size>0
    OR EXISTS (SELECT 1 FROM library_material_attachments a WHERE a.material_id=m.id)
-   OR NOT EXISTS (SELECT 1 FROM library_learned_sources l WHERE l.material_id=m.id)
+   OR NOT EXISTS (SELECT 1 FROM library_learned_sources l WHERE l.material_id=m.id))
   UNION ALL
   SELECT m.id,m.title,m.taxon,l.url,'',library_source_category(l.url,coalesce(x.kind,'')),'模型整理',l.created
   FROM library_learned_sources l JOIN library_materials m ON m.id=l.material_id
