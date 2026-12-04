@@ -283,6 +283,12 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
   border-radius: 18px;
   padding: 22px 24px;
   box-shadow: 0 10px 30px rgba(23, 76, 55, 0.05);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+.pid-result-card * {
+  box-sizing: border-box;
 }
 .pid-summary-head {
   display: flex;
@@ -292,6 +298,7 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
   flex-wrap: wrap;
   padding-bottom: 14px;
   border-bottom: 1px solid var(--pid-line, #d6e2da);
+  min-width: 0;
 }
 .pid-eyebrow {
   margin: 0 0 6px;
@@ -301,27 +308,45 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
 }
 .pid-summary-title {
   margin: 0;
-  font-size: 20px;
-  line-height: 1.45;
+  font-size: 18px;
+  line-height: 1.55;
   color: var(--pid-ink, #18382d);
+  overflow-wrap: anywhere;
 }
 .pid-rank-pill {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
-  padding: 4px 11px;
+  max-width: 100%;
+  padding: 5px 12px;
   border-radius: 999px;
   background: var(--pid-green-soft, #e7f0d7);
   color: var(--pid-green, #174c37);
   font-size: 12.5px;
   font-weight: 650;
-  white-space: nowrap;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 .pid-rank-reason {
   margin: 10px 0 0;
   font-size: 13.5px;
   line-height: 1.65;
   color: var(--pid-muted, #5b6e63);
+  overflow-wrap: anywhere;
+}
+.pid-notice-box {
+  margin-top: 10px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: rgba(166, 72, 46, 0.08);
+  border: 1px solid rgba(166, 72, 46, 0.22);
+  color: var(--pid-warn, #a6482e);
+  font-size: 12.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 .pid-name-review {
   margin-top: 12px;
@@ -520,7 +545,9 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
 .pid-modal-panel {
   width: min(820px, 96vw);
   max-height: 90vh;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
   border-radius: 18px;
   background: var(--pid-paper, #f4f7f5);
   color: var(--pid-ink, #18382d);
@@ -606,12 +633,14 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
     function stripMd(s) {
       return String(s || "")
         .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/\*([^*\n]+)\*/g, "$1")
         .replace(/`([^`]+)`/g, "$1")
+        .replace(/\*{1,2}/g, "")
         .trim();
     }
 
     /**
-     * Parses both clean Markdown and squished single-paragraph Plant-ID replies.
+     * Parses both clean Markdown and squished / bold-wrapped Plant-ID replies.
      */
     function parsePlantIdResponse(rawText) {
       const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
@@ -623,7 +652,7 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
       if (!hasMarkers) return { isPlantId: false };
 
       // Extract sections
-      const sectionRegex = /(?:^|\n)(?:#{1,4}\s*)?(观察结果\s*[·•]\s*请继续核对|名称核对|候选植物|本轮观察与待确认特征|下一步[，,]\s*拍清这些特征)[^\n]*\n?/g;
+      const sectionRegex = /(?:^|\n)\s*(?:#{1,4}\s*)?(?:\*{0,2})(观察结果\s*[·•]\s*请继续核对|名称核对|候选植物|本轮观察与待确认特征|下一步[，,]\s*拍清这些特征)[^\n]*\n?/g;
       const matches = [...text.matchAll(sectionRegex)];
       const sections = {};
       if (matches.length > 0) {
@@ -639,68 +668,94 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
       }
 
       const obsHeader = sections["观察结果·请继续核对"] || sections._preamble || text;
-      const conclusionMatch = obsHeader.match(/(?:一句话结论|结论)[：:]\s*([^\n]+)/);
-      const rankMatch = obsHeader.match(/当前判定层级[：:]\s*([^\n]+)/);
-      const nameReviewMatch = (sections["名称核对"] || obsHeader).match(/名称核对(?:（[^）]*）)?[：:]\s*([^\n]+)/);
+      const obsLines = obsHeader.split("\n").map((l) => l.trim()).filter(Boolean);
 
-      let conclusion = conclusionMatch ? stripMd(conclusionMatch[1]) : "";
+      // Extract blockquote notice (e.g. "> 说明：... 未经插件资料库核对 ...")
+      const noticeLines = obsLines.filter((l) => /^>/.test(l)).map((l) => stripMd(l.replace(/^>\s*/, "")));
+      const obsBodyLines = obsLines.filter((l) => !/^>/.test(l));
+      const obsBody = obsBodyLines.join("\n");
+
+      const explicitConclusion = obsBody.match(/(?:^|\n)\s*(?:[-*•]\s*)?(?:\*{0,2})一句话结论(?:\*{0,2})\s*[：:]\s*([^\n]+)/);
+      const rankMatch = obsBody.match(/当前判定层级(?:\*{0,2})\s*[：:]\s*([^\n]+)/);
+      const nameReviewMatch = (sections["名称核对"] || obsBody).match(/(?:^|\n)\s*(?:[-*•]\s*)?(?:\*{0,2})名称核对(?:（[^）]*）)?(?:\*{0,2})\s*[：:]\s*([^\n]+)/);
+
       let rankBadge = "";
       let rankReason = "";
       if (rankMatch) {
         const cleanRank = stripMd(rankMatch[1]);
-        const splitIdx = cleanRank.search(/\s*[·•—–-]\s*/);
-        if (splitIdx !== -1) {
-          rankBadge = cleanRank.slice(0, splitIdx).trim();
-          rankReason = cleanRank.slice(splitIdx).replace(/^\s*[·•—–-]\s*/, "").trim();
+        const reasonSplit = cleanRank.match(/^(.*?)(?:[。；;]\s*依据(?:是|为)?\s*[：:]?\s*|\s*[·•—–-]\s+)(.+)$/);
+        if (reasonSplit) {
+          rankBadge = reasonSplit[1].trim();
+          rankReason = reasonSplit[2].trim();
         } else {
-          rankBadge = cleanRank;
+          const shortSplit = cleanRank.match(/^([^，,。；;]{1,18})[，,。；;]\s*(.+)$/);
+          if (shortSplit && cleanRank.length > 22) {
+            rankBadge = shortSplit[1].trim();
+            rankReason = shortSplit[2].trim();
+          } else {
+            rankBadge = cleanRank;
+          }
         }
+      }
+
+      let conclusion = explicitConclusion ? stripMd(explicitConclusion[1]) : "";
+      let summaryNote = "";
+      if (!conclusion && obsBodyLines.length > 0) {
+        let firstPara = stripMd(obsBodyLines[0]);
+        // Remove inline "当前判定层级：..." clause from firstPara so it doesn't duplicate the pill/reason
+        firstPara = firstPara.replace(/[；;。]?\s*当前判定层级[：:][\s\S]*$/, "").trim();
+        if (firstPara) {
+          conclusion = firstPara;
+        }
+        if (obsBodyLines.length > 1) {
+          summaryNote = obsBodyLines.slice(1).map(stripMd).filter(Boolean).join("\n");
+        }
+      } else if (explicitConclusion && !rankReason && obsBodyLines.length > 1) {
+        const extra = obsBodyLines
+          .filter((l) => !/一句话结论|当前判定层级|名称核对/.test(l))
+          .map(stripMd)
+          .filter(Boolean);
+        if (extra.length) summaryNote = extra.join("\n");
       }
 
       // Candidates block: either dedicated section or scan full text
       let candBlock = sections["候选植物"] || text;
-      // Remove trailing sections from candBlock if full text was used
       if (!sections["候选植物"]) {
-        candBlock = candBlock.split(/(?:^|\n)(?:#{1,4}\s*)?(?:本轮观察与待确认特征|下一步[，,]\s*拍清这些特征)/)[0];
+        candBlock = candBlock.split(/(?:^|\n)\s*(?:#{1,4}\s*)?(?:\*{0,2})(?:本轮观察与待确认特征|下一步[，,]\s*拍清这些特征)/)[0];
       }
 
-      // Extract "其他可能 / 证据不足"
-      let otherProb = null;
-      let otherLabel = "其他可能 / 证据不足";
-      const otherMatch = candBlock.match(/(?:^|\n)\s*(?:[-*•]\s*|\d+[.、]\s*)?(?:\*{0,2})([^\n]*?(?:其他可能|证据不足)[^\n]*?)\s*[—–\-：:]\s*(\d{1,3})\s*%([^\n]*)/);
-      if (otherMatch) {
-        otherLabel = stripMd(otherMatch[1]);
-        otherProb = Number(otherMatch[2]);
-      }
-
-      // Match numbered candidates: "#### 1. Name — 22%" (both multi-line and single-line squished formats)
-      const candRegex = /(?:^|\n)\s*(?:#{1,5}\s*)?(\d+)[.、]\s*([^\n]+?)\s*[—–-]{1,2}\s*(\d{1,3})\s*%([^\n]*)([\s\S]*?)(?=(?:\n\s*(?:#{1,5}\s*)?\d+[.、]\s*[^\n]+?[—–-]{1,2}\s*\d{1,3}\s*%|\n\s*(?:[-*•]\s*)?(?:\*{0,2})[^\n]*?(?:其他可能|证据不足)|\n\s*(?:#{1,4}\s*)?(?:本轮观察|下一步)|$))/g;
+      // Match numbered candidates: "#### 1. Name — 22%" OR "**1. Name — 32%**" OR "3. Name — 22% ..."
+      const candRegex = /(?:^|\n)\s*(?:#{1,5}\s*)?(?:\*{0,2})(\d+)[.、]\s*([^\n]+?)\s*[—–-]{1,2}\s*(\d{1,3})\s*%(?:\*{0,2})([^\n]*)([\s\S]*?)(?=(?:\n\s*(?:#{1,5}\s*)?(?:\*{0,2})\d+[.、]\s*[^\n]+?[—–-]{1,2}\s*\d{1,3}\s*%|\n\s*(?:[-*•]\s*)?(?:\*{0,2})其他可能[^\n]*\d{1,3}\s*%|\n\s*(?:#{1,4}\s*)?(?:\*{0,2})(?:本轮观察|下一步)|$))/g;
       const candidates = [];
       for (const m of candBlock.matchAll(candRegex)) {
         const headerRaw = stripMd(m[2]);
         const prob = Math.max(0, Math.min(100, Number(m[3])));
-        const bodyRaw = [m[4] || "", m[5] || ""].join("\n").trim();
-
-        // If this numbered row is actually "其他蓟类 + 证据不足 — 20%", keep it as candidate OR other
-        const isOtherSummary = /^其他.*证据不足/.test(headerRaw);
+        const bodyRaw = [stripMd(m[4]), m[5] || ""].join("\n").trim();
 
         // Split Chinese / Latin / Rank from headerRaw
         let displayName = headerRaw;
         let scientificName = "";
         let rankLabel = "";
-        const parenMatch = headerRaw.match(/^(.+?)[（(]([^）)]+)[）)]$/);
+        const parenMatch = headerRaw.match(/^(.+?)[（(]([^）)]+)[）)](.*)$/);
         if (parenMatch) {
-          displayName = parenMatch[1].trim();
+          const tail = parenMatch[3].trim();
+          const beforeParen = parenMatch[1].trim();
           const inside = parenMatch[2].trim();
-          const parts = inside.split(/\s*[·•]\s*/);
-          const latinOutside = displayName.match(/^(.+?)\s+([A-Z][a-zA-Z-]+(?:\s+(?:×\s*)?[a-z-]+)?)$/);
-          if (latinOutside) {
-            displayName = latinOutside[1].trim();
-            scientificName = latinOutside[2].trim();
-            rankLabel = parts.join(" · ");
+          if (tail) {
+            // e.g. "其他蓟类（大翅蓟属 Onopordum、蓝刺头属 Echinops 等）＋ 证据不足"
+            displayName = headerRaw;
           } else {
-            scientificName = parts[0] || "";
-            rankLabel = parts.slice(1).join(" · ");
+            displayName = beforeParen;
+            const parts = inside.split(/\s*[·•]\s*/);
+            const latinOutside = displayName.match(/^(.+?)\s+([A-Z][a-zA-Z-]+(?:\s+(?:×\s*)?[a-z-]+)?)$/);
+            if (latinOutside) {
+              displayName = latinOutside[1].trim();
+              scientificName = latinOutside[2].trim();
+              rankLabel = parts.join(" · ");
+            } else {
+              scientificName = parts[0] || "";
+              rankLabel = parts.slice(1).join(" · ");
+            }
           }
         } else {
           const latinMatch = headerRaw.match(/^([\u4e00-\u9fff·\s]+?)\s+([A-Z][a-zA-Z-]+(?:\s+[a-z-]+)?)$/);
@@ -728,12 +783,6 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
           fields.description = stripMd(bodyRaw);
         }
 
-        if (isOtherSummary && otherProb === null) {
-          otherLabel = headerRaw;
-          otherProb = prob;
-          if (!fields.description && !fields.evidence) continue;
-        }
-
         candidates.push({
           index: Number(m[1]),
           displayName,
@@ -744,15 +793,27 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
         });
       }
 
+      // Extract standalone "其他可能 / 证据不足" bullet row (only if not already a numbered candidate)
+      let otherProb = null;
+      let otherLabel = "其他可能 / 证据不足";
+      const hasNumberedOther = candidates.some((c) => /其他.*(?:可能|证据不足)/.test(c.displayName));
+      if (!hasNumberedOther) {
+        const otherMatch = candBlock.match(/(?:^|\n)\s*(?:[-*•]\s*)(?:\*{0,2})([^\n]*?(?:其他可能|证据不足)[^\n]*?)\s*[—–\-：:]\s*(\d{1,3})\s*%([^\n]*)/);
+        if (otherMatch) {
+          otherLabel = stripMd(otherMatch[1]);
+          otherProb = Number(otherMatch[2]);
+        }
+      }
+
       if (!conclusion && candidates.length > 0) {
         conclusion = `当前最倾向：${candidates[0].displayName}${candidates[0].scientificName ? `（${candidates[0].scientificName}）` : ""}（${candidates[0].probability}%）`;
       }
 
       // Observation & pending features
       const obsSection = sections["本轮观察与待确认特征"] || "";
-      const obsVisible = obsSection.match(/照片中可见[：:]\s*([\s\S]*?)(?=\n\s*(?:[-*•]\s*)?(?:\*{0,2})(?:用户描述|待确认)|$)/);
-      const obsDesc = obsSection.match(/用户描述[：:]\s*([\s\S]*?)(?=\n\s*(?:[-*•]\s*)?(?:\*{0,2})待确认|$)/);
-      const obsPending = obsSection.match(/待确认[：:]\s*([\s\S]*?)$/);
+      const obsVisible = obsSection.match(/照片中可见(?:\*{0,2})[：:]\s*([\s\S]*?)(?=\n\s*(?:[-*•]\s*)?(?:\*{0,2})(?:用户描述|待确认)|$)/);
+      const obsDesc = obsSection.match(/用户描述(?:\*{0,2})[：:]\s*([\s\S]*?)(?=\n\s*(?:[-*•]\s*)?(?:\*{0,2})待确认|$)/);
+      const obsPending = obsSection.match(/待确认(?:\*{0,2})[：:]\s*([\s\S]*?)$/);
 
       // Next shot suggestions
       let nextSection = sections["下一步，拍清这些特征"] || sections["下一步,拍清这些特征"] || "";
@@ -762,14 +823,26 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
         footnote = stripMd(footMatch[1]);
         nextSection = nextSection.replace(footMatch[0], "").trim();
       }
-      const nextItems = nextSection
+      // Split trailing summary sentence from nextSection if present
+      let nextNote = "";
+      const nextLines = nextSection
         .split("\n")
-        .map((line) => stripMd(line.replace(/^\s*(?:[-*•]|\d+[.、])\s*/, "")))
-        .filter((line) => line && !/^百分比是基于现有证据/.test(line));
+        .map((line) => line.trim())
+        .filter((line) => line && !/^\*{0,2}百分比是基于现有证据/.test(line));
+      const nextItems = [];
+      for (const line of nextLines) {
+        if (/^(?:[-*•]|\d+[.、])\s+/.test(line)) {
+          nextItems.push(stripMd(line.replace(/^(?:[-*•]|\d+[.、])\s+/, "")));
+        } else {
+          nextNote = nextNote ? `${nextNote} ${stripMd(line)}` : stripMd(line);
+        }
+      }
 
       return {
         isPlantId: candidates.length > 0 || Boolean(conclusion || nextItems.length),
         conclusion,
+        summaryNote,
+        notice: noticeLines.join(" "),
         rankBadge,
         rankReason,
         nameReview: nameReviewMatch ? stripMd(nameReviewMatch[1]) : "",
@@ -782,6 +855,7 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
           pending: obsPending ? stripMd(obsPending[1]) : "",
         },
         nextItems,
+        nextNote,
         footnote,
         rawText: text,
       };
@@ -801,14 +875,16 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
           { className: "pid-summary-head" },
           h(
             "div",
-            { style: { flex: 1, minWidth: 0 } },
+            { style: { flex: "1 1 320px", minWidth: 0 } },
             h("p", { className: "pid-eyebrow" }, "观察结果 · 请继续核对"),
             h("h2", { className: "pid-summary-title" }, parsed.conclusion || "植物识别结果")
           ),
           parsed.rankBadge &&
-            h("span", { className: "pid-rank-pill" }, "当前判定层级：", parsed.rankBadge)
+            h("span", { className: "pid-rank-pill" }, "判定层级：", parsed.rankBadge)
         ),
         parsed.rankReason && h("p", { className: "pid-rank-reason" }, parsed.rankReason),
+        parsed.summaryNote && h("p", { className: "pid-rank-reason" }, parsed.summaryNote),
+        parsed.notice && h("div", { className: "pid-notice-box" }, parsed.notice),
         parsed.nameReview &&
           h(
             "div",
@@ -908,16 +984,18 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
           ),
 
         // Next-shot follow-up box
-        parsed.nextItems.length > 0 &&
+        (parsed.nextItems.length > 0 || parsed.nextNote) &&
           h(
             "div",
             { className: "pid-followup" },
             h("h3", null, "下一步，拍清这些特征"),
-            h(
-              "ul",
-              null,
-              parsed.nextItems.map((item, i) => h("li", { key: i }, item))
-            )
+            parsed.nextItems.length > 0 &&
+              h(
+                "ul",
+                null,
+                parsed.nextItems.map((item, i) => h("li", { key: i }, item))
+              ),
+            parsed.nextNote && h("p", { style: { margin: "8px 0 0", fontSize: "13px" } }, parsed.nextNote)
           ),
 
         // Quick action chips (when inside tab view with composer access)

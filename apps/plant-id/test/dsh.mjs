@@ -482,4 +482,47 @@ test('dsh knowledge-plugin ships a valid client UI bundle and registers slots cl
  assert.equal(parsed.candidates[0].description,'莲座期叶片平展。');
  assert.equal(parsed.candidates[0].evidence,'白色绵毛。');
  assert.equal(parsed.candidates[0].distinguish,'关键在刺球。');
+ const realReply=`## 观察结果 · 请继续核对
+
+照片里是一株平贴红色沙地的**白色绵毛莲座植株**；**当前判定层级：科（菊科）较有把握，属与种待定**。依据是：叶片全部基生、辐射排列。
+
+四周的刺球有两种解释，因此我先给出这个结论：①是头状花序，②是别的植物。
+
+> 说明：未经插件资料库核对。
+
+## 候选植物
+
+**1. 刺苞菊属 *Carthamus*（菊科 · 属） — 32%**
+植物描述：一年生或二年生草本。
+为什么可能：全株白色绵毛。
+怎么区分：看叶缘。
+查阅植物资料：本轮未查到。
+
+**2. 矢车菊属 *Centaurea*（菊科 · 属） — 26%**
+植物描述：多为一年生或多年生草本。
+为什么可能：刺球放射。
+怎么区分：总苞片顶端。
+查阅植物资料：本轮未查到。
+
+**3. 蓟属 *Cirsium*（菊科 · 属） — 22%**
+植物描述：莲座期叶片平展。
+为什么可能：白色绵毛。
+怎么区分：关键在刺球。
+查阅植物资料：本轮未查到。
+
+**4. 其他蓟类（大翅蓟属 *Onopordum*、蓝刺头属 *Echinops* 等）＋ 证据不足 — 20%**
+植物描述：大翅蓟属两面密被毛。
+为什么可能：贴地莲座像。
+怎么区分：刺齿醒目。
+查阅植物资料：本轮未查到。`;
+ const parsedReal=parsePlantIdResponse(realReply);
+ assert.equal(parsedReal.candidates.length,4);
+ assert.deepEqual(parsedReal.candidates.map(c=>c.probability),[32,26,22,20]);
+ assert.equal(parsedReal.candidates[0].displayName,'刺苞菊属');
+ assert.equal(parsedReal.candidates[0].scientificName,'Carthamus');
+ assert.equal(parsedReal.rankBadge,'科（菊科）较有把握，属与种待定');
+ assert.equal(parsedReal.rankReason,'叶片全部基生、辐射排列。');
+ assert.match(parsedReal.conclusion,/白色绵毛莲座植株/);
+ assert.doesNotMatch(parsedReal.conclusion,/①是头状花序/);
+ assert.equal(parsedReal.otherProb,null);
 });
