@@ -1,11 +1,11 @@
-export function createPlantQuestion({api,isLoggedIn,showAuth}){
+export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
  const dialog=document.querySelector('#ask-dialog');
  const $=id=>dialog.querySelector('#ask-'+id);
  const form=dialog.querySelector('form'),key=$('key'),provider=$('provider');
  const question=$('question'),status=$('status'),messages=$('messages'),quick=$('quick');
  const note=$('note'),saveNote=$('save-note'),memoryStatus=$('memory-status'),notes=$('notes');
  const scroller=dialog.querySelector('.ask-scroll'),share=$('share');
- let record=null,history=[],pending=null,memoryPending=null,editing=false,panel=null,greeting=null;
+ let record=null,history=[],pending=null,memoryPending=null,chatPending=null,editing=false,panel=null,greeting=null;
  let choices=new Map(),savedProviders=new Set();
  const viewport=window.visualViewport;
  const wantsImages=text=>/^(我想要更多图片|(?:请)?(?:给我|看看|我想看)(?:更多|几张|参考)?(?:这株植物的)?(?:图片|照片)|更多(?:参考)?(?:图片|照片))[？?。！!]?$/u.test(text.trim());
@@ -36,7 +36,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
   $('change-key').disabled=$('cancel-key').disabled=provider.disabled=Boolean(pending);
   $('cancel-key').hidden=!saved;
   question.disabled=Boolean(pending);
-  $('send').disabled=(!available&&!wantsImages(question.value))||Boolean(pending)||Boolean(record&&!record.turnId&&memoryPending);
+  $('send').disabled=(!available&&!wantsImages(question.value))||Boolean(pending)||Boolean(record&&!record.turnId&&!record.chatId&&memoryPending);
   for(const button of quick.querySelectorAll('button'))button.disabled=Boolean(pending);
  }
  function configure(options,saved){
@@ -109,13 +109,14 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
   updateProvider();
   memoryStatus.textContent=method==='GET'?'正在读取记忆…':'正在更新记忆…';
   try{
-   const endpoint=selection.threadId?'ask/memory':'observation-library';
+   const endpoint=(selection.threadId||selection.chatId)?'ask/memory':'observation-library';
    const data=await api(endpoint+'?'+params,{method,signal:controller.signal,...(method==='POST'?{
     headers:{'Content-Type':'application/json'},body:JSON.stringify({note:draft,share:publish}),
    }:{})});
    if(record!==selection)return;
-   if(selection.threadId){
-    record.turnId=data.turnId;
+   if(selection.threadId||selection.chatId){
+    if(data.turnId)record.turnId=data.turnId;
+    if(data.chatId)record.chatId=data.chatId;
     $('share-option').hidden=!data.canShare;
     if(!data.canShare)share.checked=false;
     if(data.label)showPlant(data.label);
@@ -133,10 +134,66 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
  note.oninput=updateMemory;
  saveNote.onclick=()=>{if(note.value.trim())void manageMemory('POST')};
 
+ function appendSources(entry,sources){
+  if(!sources?.length)return;
+  const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');
+  summary.textContent='参考资料';
+  for(const source of sources){
+   const item=document.createElement('li'),link=document.createElement('a');
+   link.textContent=source.title;link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
+   item.append(link);list.append(item);
+  }
+  details.append(summary,list);entry.append(details);
+ }
+ async function renderSavedMessages(items,selection){
+  if(!items?.length)return;
+  const pairs=[];
+  let pendingQuestion='';
+  for(const item of items){
+   if(item.role==='user'){
+    pendingQuestion=item.content;
+    message('你',item.content,true);
+    continue;
+   }
+   const entry=message('植物知识拓展助手',item.content);
+   if(item.meta?.images?.length){
+    const gallery=await loadImages(item.meta.images);
+    if(record!==selection)return;
+    if(gallery.children.length)entry.append(gallery);
+   }
+   appendSources(entry,item.meta?.sources);
+   if(pendingQuestion){
+    pairs.push({question:pendingQuestion,answer:String(item.content||'').slice(0,3000)});
+    pendingQuestion='';
+   }
+  }
+  if(record!==selection)return;
+  history=pairs.slice(-4);
+  quick.hidden=history.length>0;
+  scrollToReply();
+ }
+ async function loadResolvedChat(selection,url){
+  const controller=new AbortController();
+  chatPending=controller;
+  try{
+   const data=await api(url,{signal:controller.signal});
+   if(record!==selection||!dialog.open)return;
+   if(data.chat){
+    record.chatId=data.chat.id;
+    if(data.chat.label)showPlant(data.chat.label);
+   }else if(data.label){
+    showPlant(data.label);
+   }
+   if(data.turnId)record.turnId=data.turnId;
+   await renderSavedMessages(data.messages,selection);
+  }catch{}
+  finally{if(chatPending===controller)chatPending=null;updateProvider()}
+ }
  function close(){
   pending?.abort();
   memoryPending?.abort();
-  pending=memoryPending=null;
+  chatPending?.abort();
+  pending=memoryPending=chatPending=null;
   viewport?.removeEventListener('resize',resizeChat);
   viewport?.removeEventListener('scroll',resizeChat);
   if(dialog.open)dialog.close();
@@ -183,7 +240,20 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
   present(false);
   if(label)showPlant(label);
   if(!choices.size)notify('问答服务商尚未加载，请刷新后再试。');
+  const params=new URLSearchParams(Object.entries(record).filter(([,value])=>value!==undefined));
   void manageMemory();
+  void loadResolvedChat(record,'chats/resolve?'+params);
+ }
+ function openChat(chatId,label){
+  if(!isLoggedIn())return showAuth();
+  if(!chatId)return;
+  close();
+  record={chatId};
+  present(false);
+  if(label)showPlant(label);
+  if(!choices.size)notify('问答服务商尚未加载，请刷新后再试。');
+  void manageMemory();
+  void loadResolvedChat(record,'chats/'+encodeURIComponent(chatId));
  }
  function openLibrary(){
   if(!isLoggedIn())return showAuth();
@@ -247,7 +317,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   const choice=choices.get(provider.value),input=question.value.trim(),imagesOnly=wantsImages(input);
-  if(!record?.threadId||(!choice&&!imagesOnly)||pending||!record.turnId&&memoryPending)return;
+  if((!record?.threadId&&!record?.chatId)||(!choice&&!imagesOnly)||pending||(!record.turnId&&!record.chatId&&memoryPending))return;
   if(!input)return question.focus();
   const submitted=!imagesOnly&&(!savedProviders.has(choice.id)||editing);
   if(submitted&&!/^[!-~]{8,512}$/.test(key.value.trim())){
@@ -274,6 +344,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
     signal:current.signal,
    });
    if(pending!==current)return;
+   if(reply.chatId)record.chatId=reply.chatId;
    if(!imagesOnly){
     if(reply.savedKey)savedProviders.add(choice.id);
     key.value='';
@@ -285,20 +356,12 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
    const text=imagesOnly?(count?'找到 '+count+' 张可查看的植物参考图。':'暂时没有可在对话中展示的植物参考图。'):reply.text;
    const entry=message('植物知识拓展助手',text);
    if(count)entry.append(gallery);
-   if(reply.sources?.length){
-    const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');
-    summary.textContent='参考资料';
-    for(const source of reply.sources){
-     const item=document.createElement('li'),link=document.createElement('a');
-     link.textContent=source.title;link.href=source.url;link.target='_blank';link.rel='noopener noreferrer';
-     item.append(link);list.append(item);
-    }
-    details.append(summary,list);entry.append(details);
-   }
+   appendSources(entry,reply.sources);
    history=[...history,{question:input,answer:text.slice(0,3000)}].slice(-4);
-   while(messages.children.length>17)messages.children[1].remove();
+   while(messages.children.length>41)messages.children[1].remove();
    notify(reply.truncated?'回答达到长度上限，可以继续追问。':'');
    scrollToReply();
+   onChatUpdated?.();
   }catch(error){
    if(pending!==current)return;
    userMessage.remove();
@@ -317,5 +380,5 @@ export function createPlantQuestion({api,isLoggedIn,showAuth}){
  $('close').onclick=close;
  dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
  window.addEventListener('pagehide',close);
- return {open,openLibrary,close,configure};
+ return {open,openChat,openLibrary,close,configure};
 }

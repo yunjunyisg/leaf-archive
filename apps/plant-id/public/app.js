@@ -1,19 +1,21 @@
 import {createPlantQuestion} from '/plant-id/ask.js';
 const $=selector=>document.querySelector(selector),state={user:null,configured:false,registration:true,photos:[],threadId:'',busy:false,preparing:0,epoch:0,photoEpoch:0,mode:'login',controller:null};
 const api=async(path,options={})=>{const token=state.epoch,response=await fetch('/plant-id/api/'+path,{credentials:'same-origin',...options});let data;try{data=await response.json()}catch{throw Error('服务器暂时不可用，请稍后重试')}if(!response.ok){if(response.status===401&&token===state.epoch&&!['login','register'].includes(path)){clearPrivate();showAuth()}throw Object.assign(Error(data.error||'操作未完成，请重试'),{code:data.code})}return data};
-let historyRequest=0;
+let historyRequest=0,chatsRequest=0;
 const notice=text=>{$('#notice').textContent=text};
 function el(tag,text,className){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node}
 function clearPhotos(){state.photoEpoch++;for(const photo of state.photos)URL.revokeObjectURL(photo.url);state.photos=[];$('#photos').value='';$('#previews').replaceChildren();$('#photo-note').hidden=true;$('#large-photo').removeAttribute('src');$('#photo-dialog').close()}
-const plantQuestion=createPlantQuestion({api,isLoggedIn:()=>Boolean(state.user),showAuth});
 const viewingHistory=document.body.dataset.view==='history';
+const viewingChats=document.body.dataset.view==='chats';
+const plantQuestion=createPlantQuestion({api,isLoggedIn:()=>Boolean(state.user),showAuth,onChatUpdated:()=>{if(viewingChats&&state.user)void chats()}});
 $('#history-memory').onclick=()=>plantQuestion.openLibrary();
+$('#chats-memory').onclick=()=>plantQuestion.openLibrary();
 const resumeLink=$('#resume-identification');
 const pageUrl=new URL(location.href);
 if(!viewingHistory&&pageUrl.hash==='#history-list')location.replace('/plant-id/history');
-function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.user=null;$('#library-admin-link').hidden=true;state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#account-dialog').close();$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
-async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&data.user?.id!==state.user.id)clearPrivate();state.user=data.user;$('#library-admin-link').hidden=!data.isLibraryAdmin;plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);savedResultLimit=data.historyLimit??10;state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
-function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
+function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.user=null;$('#library-admin-link').hidden=true;state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(el('p','登录后查看你的植物会话。','muted'));$('#account-dialog').close();$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
+async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&data.user?.id!==state.user.id)clearPrivate();state.user=data.user;$('#library-admin-link').hidden=!data.isLibraryAdmin;plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
+function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button,#chats-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
 function renderAuth(){$('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';$('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';$('#auth-toggle').hidden=!state.registration;$('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';$('#password').autocomplete=state.mode==='login'?'current-password':'new-password';$('#auth-error').textContent=''}
 $('#account').onclick=()=>{if(!state.user)return showAuth();$('#account-name').textContent='当前账号：'+state.user.username;$('#logout-error').textContent='';$('#account-dialog').showModal()};$('#account-close').onclick=()=>$('#account-dialog').close();$('#auth-close').onclick=()=>$('#auth').close();$('#auth').addEventListener('close',()=>{$('#password').value=''});$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
@@ -24,7 +26,6 @@ async function preparePhotos(files){const token=state.photoEpoch;if(state.busy)r
 $('#photos').onchange=()=>preparePhotos($('#photos').files);const drop=$('#dropzone');for(const name of ['dragenter','dragover'])drop.addEventListener(name,event=>{event.preventDefault();drop.classList.add('dragover')});for(const name of ['dragleave','drop'])drop.addEventListener(name,event=>{event.preventDefault();drop.classList.remove('dragover')});drop.addEventListener('drop',event=>preparePhotos(event.dataTransfer.files));$('#photo-close').onclick=()=>$('#photo-dialog').close();$('#photo-dialog').addEventListener('close',()=>$('#large-photo').removeAttribute('src'));
 function appendList(parent,items){if(!items.length)return parent.append(el('p','待确认'));const list=el('ul');for(const text of items)list.append(el('li',text));parent.append(list)}
 const referenceQueue=[];
-let savedResultLimit=10;
 let activeReferences=0;
 function loadReferences(){
  while(activeReferences<3&&referenceQueue.length){
@@ -248,7 +249,6 @@ function renderAnswer(answer,description,options){
  item.addEventListener('toggle',show);
  const results=$('#results');
  results.append(item);
- for(const old of Array.from(results.querySelectorAll('.saved-result')).slice(0,-savedResultLimit))old.remove();
  return item;
 }
 function answerDetails(answer,description,{threadId,turnId}){const section=el('article',undefined,'result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);if(!uncertain&&answer.resolution?.rank==='species'&&first?.knowledge?.rank==='species'){
@@ -301,18 +301,20 @@ async function history(){
  const token=++historyRequest,owner=state.user;
  const data=await api('threads');
  if(token!==historyRequest||state.user?.id!==owner.id)return;
+ $('#history-clear').hidden=!data.threads.length;
  const list=$('#history-list');
  list.replaceChildren();
  if(!data.threads.length)list.append(el('p','保存第一条识别结果后，可在此查看。','muted'));
  for(const thread of data.threads){
   const row=el('div',undefined,'history-item');
   const open=el('button',undefined,'history-open');
+  if(thread.plantLabel&&thread.plantLabel!==thread.title)open.append(el('span',thread.plantLabel,'history-plant-tag'));
   open.append(el('span',thread.title),el('small',new Date(thread.updated).toLocaleDateString('zh-CN')));
   open.onclick=()=>openRecord(thread.id);
   const remove=el('button','删除','subtle');
   remove.setAttribute('aria-label','删除记录 '+thread.title);
   remove.onclick=async()=>{
-   if(!confirm('删除这条识别文字记录？'))return;
+   if(!confirm('删除这条识别文字记录？（该植物的独立会话与观察记忆会保留）'))return;
    const owner=state.user;if(!owner)return;remove.disabled=true;
    try{
     await api('threads/'+thread.id,{method:'DELETE'});
@@ -332,9 +334,88 @@ async function history(){
   list.append(row);
  }
 }
+$('#history-clear').onclick=async()=>{
+ if(!state.user||!confirm('清空全部识别记录？（已保存的「植物会话」和「观察记忆」会继续保留）'))return;
+ const owner=state.user,button=$('#history-clear');
+ button.disabled=true;
+ try{
+  await api('threads',{method:'DELETE'});
+  if(state.user?.id!==owner.id)return;
+  state.threadId='';
+  state.openingRecord=null;
+  resumeLink.hidden=true;
+  $('#results').replaceChildren();
+  notice('已清空识别记录。');
+  await history();
+ }catch(error){if(state.user?.id===owner.id)notice(error.message)}
+ finally{button.disabled=false}
+};
+async function chats(){
+ if(!viewingChats||!state.user)return;
+ const token=++chatsRequest,owner=state.user,query=$('#chat-search').value.trim();
+ const params=new URLSearchParams();
+ if(query)params.set('q',query);
+ const data=await api('chats'+(params.size?'?'+params:''));
+ if(token!==chatsRequest||state.user?.id!==owner.id)return;
+ const list=$('#chats-list');
+ list.replaceChildren();
+ if(!data.chats.length){
+  list.append(el('p',query?'没有找到匹配的植物会话。':'与植物知识拓展助手对话后，或上方输入植物名称发起会话，即可在这里查找全部会话。','muted'));
+  return;
+ }
+ for(const chat of data.chats){
+  const row=el('div',undefined,'history-item');
+  const open=el('button',undefined,'history-open');
+  open.append(el('span',chat.label));
+  if(chat.plant&&chat.plant!==chat.label)open.append(' ',el('small',chat.plant));
+  open.append(el('span',(chat.messageCount?chat.messageCount+' 条消息':'暂无消息')+' · '+new Date(chat.updated).toLocaleDateString('zh-CN'),'chat-meta'));
+  if(chat.lastPreview)open.append(el('span',chat.lastPreview,'chat-preview'));
+  open.onclick=()=>plantQuestion.openChat(chat.id,chat.label);
+  const ask=el('button','继续会话','subtle record-ask');
+  ask.type='button';
+  ask.onclick=()=>plantQuestion.openChat(chat.id,chat.label);
+  const remove=el('button','删除','subtle');
+  remove.setAttribute('aria-label','删除会话 '+chat.label);
+  remove.onclick=async()=>{
+   if(!confirm('删除「'+chat.label+'」的独立会话记录？'))return;
+   const owner=state.user;if(!owner)return;remove.disabled=true;
+   try{
+    await api('chats/'+chat.id,{method:'DELETE'});
+    if(state.user?.id!==owner.id)return;
+    notice('植物会话已删除。');
+    await chats();
+   }catch(error){if(state.user?.id===owner.id)notice(error.message)}
+   finally{remove.disabled=state.busy}
+  };
+  row.append(open,ask,remove);
+  list.append(row);
+ }
+}
+let chatSearchTimer=null;
+$('#chat-search').oninput=()=>{
+ if(!viewingChats||!state.user)return;
+ clearTimeout(chatSearchTimer);
+ chatSearchTimer=setTimeout(()=>{void chats().catch(error=>notice(error.message))},160);
+};
+$('#chat-start-form').onsubmit=async event=>{
+ event.preventDefault();
+ if(!state.user)return showAuth();
+ const plantName=$('#chat-start-plant').value.trim();
+ if(!plantName)return $('#chat-start-plant').focus();
+ const submit=$('#chat-start-form [type=submit]');
+ submit.disabled=true;
+ try{
+  const data=await api('chats',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plantName})});
+  $('#chat-start-plant').value='';
+  await chats();
+  plantQuestion.openChat(data.chat.id,data.chat.label);
+ }catch(error){notice(error.message)}
+ finally{submit.disabled=false}
+};
 async function loadPage(){
  await session();
  if(viewingHistory)return history();
+ if(viewingChats)return chats();
  const id=pageUrl.searchParams.get('record')||'';
  if(/^[a-f0-9-]{36}$/.test(id)&&state.user&&!state.threadId)await openRecord(id);
 }
@@ -410,6 +491,6 @@ $('#identify-form').onsubmit=async event=>{
  }
 };
 function resumePage(){loadPage().catch(error=>notice(error.message))}
-window.addEventListener('pagehide',()=>{state.epoch++;historyRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;});
+window.addEventListener('pagehide',()=>{state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;});
 window.addEventListener('pageshow',event=>{if(event.persisted){setBusy(false);resumePage()}});
 resumePage();

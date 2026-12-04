@@ -11,6 +11,7 @@ import {identify,recognizeText,modelConfiguration,summarizeMaterial} from './mod
 import {enrichIdentification,findKnowledge,knowledgeContext,reviewPlantNames} from './knowledge.mjs';
 import {createReferences} from './references.mjs';
 import {comparisonEntries,comparisonContext,attachComparisons} from './cultivar-comparison.mjs';
+import {createPlantChats,threadPlantIdentity} from './chats.mjs';
 import {createObservations,observationSubject} from './observations.mjs';
 import {createPlantSources,localFacts,localPhotos,localPhotoFiles} from './plant-sources.mjs';
 import {createDshAnswer} from './dsh/ask.mjs';
@@ -44,6 +45,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  CREATE TABLE IF NOT EXISTS ask_credentials(owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,provider TEXT NOT NULL,sealed BLOB NOT NULL,PRIMARY KEY(owner,provider));
  CREATE TABLE IF NOT EXISTS threads(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS thread_owner ON threads(owner,updated);
+ CREATE TABLE IF NOT EXISTS thread_plants(thread TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,plant_key TEXT NOT NULL DEFAULT '',plant_label TEXT NOT NULL DEFAULT '');
+ CREATE INDEX IF NOT EXISTS thread_plants_owner ON thread_plants(owner,plant_key);
  CREATE TABLE IF NOT EXISTS turns(id TEXT PRIMARY KEY,thread TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,description TEXT NOT NULL,answer TEXT NOT NULL,created INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS turn_thread ON turns(owner,thread,created);
  CREATE TABLE IF NOT EXISTS care_notes(
@@ -73,6 +76,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   ORDER BY created DESC,rowid DESC LIMIT 1`);
  const recordId=value=>typeof value==='string'&&/^[a-f0-9-]{36}$/.test(value);
  const observations=createObservations(sql,now);
+ const chats=createPlantChats(sql,now);
  const materials=createMaterials(sql,now);
  const bookUploadDirectory=join(dataDirectory,'book-uploads');
  const books=createBookIndex(sql,{materials,config,fetchImpl,now,download:bookDownloader,uploadDirectory:bookUploadDirectory});
@@ -92,42 +96,79 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  };
  const materialEvidenceFor=names=>[...books.evidence(names),...materials.evidence(names)].slice(0,8);
  const sourceCatalog=createSourceCatalog(sql);
- function questionRecord(owner,{threadId,turnId=null,candidateIndex}){
-  if(!recordId(threadId))throw fail('请先保存一条识别记录，再从记录中提问',400,'ask_record_required');
-  if(turnId!==null&&!recordId(turnId))throw fail('识别结果无效',400,'ask_record_required');
-  const saved=askTurn.get(threadId,owner,turnId,turnId);
-  if(!saved)throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
-  const answer=enrichIdentification(JSON.parse(saved.answer));
-  const candidates=Array.isArray(answer.candidates)?answer.candidates.slice(0,4):[];
-  if(candidateIndex!==undefined&&(!Number.isInteger(candidateIndex)||!candidates[candidateIndex]))throw fail('这条记录中没有该候选植物');
-  const name=candidate=>String(candidate?.scientificName||candidate?.name||'').trim().slice(0,120);
-  const candidate=candidates[candidateIndex??0],plant=name(candidate);
-  const subject=observationSubject(plant,typeof candidate?.rank==='string'?candidate.rank:'',String(candidate?.displayName||candidate?.name||'').slice(0,120),threadId);
-  const record={summary:String(answer.summary||'').slice(0,1000),candidates:candidates.map(name).filter(Boolean)};
-  return {saved,plant,rank:typeof candidate?.rank==='string'?candidate.rank:'',subject,record};
+ function questionRecord(owner,{chatId=null,threadId=null,turnId=null,candidateIndex}){
+  const fromChat=id=>{
+   if(!recordId(id))throw fail('植物会话编号无效',400,'ask_record_required');
+   const found=chats.get(owner,id);
+   if(!found)throw fail('这条植物会话已不存在',404,'ask_record_missing');
+   const {chat,record}=found;
+   const canShare=Boolean(findKnowledge(chat.plant,chat.rank))||/^(?:species|genus|family):/.test(chat.subject);
+   return {saved:null,chat,chatId:chat.id,plant:chat.plant,rank:chat.rank,
+    subject:{key:chat.subject,label:chat.label,canShare},record};
+  };
+  if(threadId){
+   if(!recordId(threadId))throw fail('请先保存一条识别记录，再从记录中提问',400,'ask_record_required');
+   if(turnId!==null&&!recordId(turnId))throw fail('识别结果无效',400,'ask_record_required');
+   const saved=askTurn.get(threadId,owner,turnId,turnId);
+   if(saved){
+    const answer=enrichIdentification(JSON.parse(saved.answer));
+    const candidates=Array.isArray(answer.candidates)?answer.candidates.slice(0,4):[];
+    if(candidateIndex!==undefined&&(!Number.isInteger(candidateIndex)||!candidates[candidateIndex]))throw fail('这条记录中没有该候选植物');
+    const name=candidate=>String(candidate?.scientificName||candidate?.name||'').trim().slice(0,120);
+    const candidate=candidates[candidateIndex??0],plant=name(candidate);
+    const subject=observationSubject(plant,typeof candidate?.rank==='string'?candidate.rank:'',String(candidate?.displayName||candidate?.name||'').slice(0,120),threadId);
+    const record={summary:String(answer.summary||'').slice(0,1000),candidates:candidates.map(name).filter(Boolean)};
+    return {saved,chat:null,chatId:chatId||null,plant,rank:typeof candidate?.rank==='string'?candidate.rank:'',subject,record};
+   }
+   if(chatId)return fromChat(chatId);
+   throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
+  }
+  if(chatId)return fromChat(chatId);
+  throw fail('请先保存一条识别记录，再从记录中提问',400,'ask_record_required');
  }
- const pruneOwner=sql.prepare('DELETE FROM turns WHERE rowid IN (SELECT rowid FROM turns WHERE owner=? ORDER BY created DESC,rowid DESC LIMIT -1 OFFSET ?)');
- const removeEmpty=sql.prepare('DELETE FROM threads WHERE owner=? AND NOT EXISTS (SELECT 1 FROM turns WHERE thread=threads.id)');
+ const listThreadsForPrune=sql.prepare(`SELECT t.id,coalesce(nullif(tp.plant_key,''),'thread:'||t.id) AS plant_key
+  FROM threads t LEFT JOIN thread_plants tp ON tp.thread=t.id
+  WHERE t.owner=? ORDER BY t.updated DESC,t.rowid DESC`);
+ const upsertThreadPlant=sql.prepare('INSERT OR REPLACE INTO thread_plants(thread,owner,plant_key,plant_label) VALUES (?,?,?,?)');
+ const deleteThread=sql.prepare('DELETE FROM threads WHERE id=? AND owner=?');
+ function pruneOwner(owner){
+  const rows=listThreadsForPrune.all(owner);
+  const seen=new Set(),perKey=new Map();
+  let kept=0;
+  for(const row of rows){
+   const key=row.plant_key||('thread:'+row.id);
+   if(!seen.has(key)){
+    if(seen.size>=historyLimit){deleteThread.run(row.id,owner);continue}
+    seen.add(key);perKey.set(key,1);kept++;
+   }else if((perKey.get(key)||0)<5&&kept<30){
+    perKey.set(key,(perKey.get(key)||0)+1);kept++;
+   }else{
+    deleteThread.run(row.id,owner);
+   }
+  }
+ }
  const refreshTitle=`UPDATE threads SET title=(
-  SELECT coalesce(nullif(substr(trim(description),1,40),''),'照片识别')
+  SELECT coalesce(nullif(substr(trim(description),1,40),''),nullif((SELECT plant_label FROM thread_plants WHERE thread=threads.id),''),'照片识别')
   FROM turns WHERE thread=threads.id ORDER BY created,rowid LIMIT 1
  )`;
  const refreshOwnerTitles=sql.prepare(refreshTitle+' WHERE owner=?');
  sql.exec('BEGIN IMMEDIATE');
  try{
-  sql.prepare(`DELETE FROM turns WHERE rowid IN (
-   SELECT entry FROM (
-    SELECT rowid AS entry, row_number() OVER (PARTITION BY owner ORDER BY created DESC,rowid DESC) AS position
-    FROM turns
-   ) WHERE position>?
-  )`).run(historyLimit);
   sql.exec('DELETE FROM threads WHERE NOT EXISTS (SELECT 1 FROM turns WHERE thread=threads.id)');
+  const unindexed=sql.prepare(`SELECT t.id,t.owner,(SELECT answer FROM turns WHERE thread=t.id ORDER BY created DESC,rowid DESC LIMIT 1) AS answer
+   FROM threads t LEFT JOIN thread_plants tp ON tp.thread=t.id WHERE tp.thread IS NULL`).all();
+  for(const row of unindexed){
+   let parsed=null;try{parsed=JSON.parse(row.answer||'null')}catch{}
+   const identity=threadPlantIdentity(row.id,parsed);
+   upsertThreadPlant.run(row.id,row.owner,identity.key,identity.label);
+  }
   sql.exec(refreshTitle);
+  for(const {owner} of sql.prepare('SELECT DISTINCT owner FROM threads').all())pruneOwner(owner);
   sql.exec('COMMIT');
  }catch(error){sql.exec('ROLLBACK');sql.close();throw error}
  function account(request){const raw=request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||!/^[a-f0-9]{64}$/.test(raw))return null;return sql.prepare('SELECT users.id,users.username FROM sessions JOIN users ON users.id=sessions.owner WHERE sessions.token=? AND sessions.expires>?').get(hash(raw),now())||null}
  const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
- const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
+ const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['chats',['index.html','text/html; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
  files.set('admin',['admin.html','text/html; charset=utf-8']);
  files.set('admin/sources',['admin.html','text/html; charset=utf-8']);
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
@@ -155,7 +196,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   }catch{return {photos,unavailable:!photos.length}}
  }
  function selectionFrom(params){
-  return {threadId:params.get('threadId'),turnId:params.get('turnId'),
+  return {chatId:params.get('chatId'),threadId:params.get('threadId'),turnId:params.get('turnId'),
    candidateIndex:params.has('candidateIndex')?Number(params.get('candidateIndex')):undefined};
  }
  function uniqueSources(facts){
@@ -177,6 +218,14 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      .replace('id="history" class="history" hidden','id="history" class="history"')
      .replace('id="identify-view"','id="identify-view" hidden');
    }
+   if(path==='chats'){
+    content=content.replace('data-view="identify"','data-view="chats"')
+     .replace('<title>植物识别','<title>植物会话')
+     .replaceAll('href="/plant-id/" aria-current="page"','href="/plant-id/"')
+     .replaceAll('class="id-nav-item" href="/plant-id/chats"','class="id-nav-item" href="/plant-id/chats" aria-current="page"')
+     .replace('id="chats" class="history" hidden','id="chats" class="history"')
+     .replace('id="identify-view"','id="identify-view" hidden');
+   }
    // Avoid a duplicate from proxies configured to insert text before </body>.
    if(html)content=content.replace(/<\/body>(?=\s*(?:<\/html>)?\s*$)/i,app?'':filingFooter);
    resource={content,etag:'"'+hash(content)+'"'};
@@ -192,8 +241,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(url.pathname==='/plant-id')return new Response(null,{status:308,headers:{Location:base}});
   if(!url.pathname.startsWith(base))return json({error:'页面不存在'},404);
   const path=url.pathname.slice(base.length);
-  if(request.method==='GET'&&['ocr','ocr/','history/'].includes(path)){
-   return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':base,'Cache-Control':'no-store'}});
+  if(request.method==='GET'&&['ocr','ocr/','history/','chats/'].includes(path)){
+   return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':path==='chats/'?base+'chats':base,'Cache-Control':'no-store'}});
   }
   if(['admin','admin/books','admin/reviews','admin/sources'].includes(path)){
    const user=account(request);
@@ -456,7 +505,10 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    return materials.file(id)||json({error:'附件不存在'},404);
   }
   if(path==='api/logout'&&request.method==='POST'){const raw=request.headers.get('Cookie').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=')).slice(cookieName.length+1);sql.prepare('DELETE FROM sessions WHERE token=?').run(hash(raw));return json({ok:true},200,{'Set-Cookie':cookie('')})}
-  if(path==='api/threads'&&request.method==='GET'){return json({threads:sql.prepare('SELECT id,title,created,updated FROM threads WHERE owner=? ORDER BY updated DESC,id').all(user.id)})}
+  if(path==='api/threads'&&request.method==='GET'){return json({threads:sql.prepare(`SELECT t.id,t.title,coalesce(tp.plant_label,'') AS plantLabel,
+   coalesce(nullif(tp.plant_key,''),'thread:'||t.id) AS plantKey,t.created,t.updated
+   FROM threads t LEFT JOIN thread_plants tp ON tp.thread=t.id WHERE t.owner=? ORDER BY t.updated DESC,t.id`).all(user.id)})}
+  if(path==='api/threads'&&request.method==='DELETE'){sql.prepare('DELETE FROM threads WHERE owner=?').run(user.id);return json({ok:true})}
   const match=/^api\/threads\/([a-f0-9-]{36})$/.exec(path);
   if(match){
    const thread=sql.prepare('SELECT * FROM threads WHERE id=? AND owner=?').get(match[1],user.id);
@@ -472,6 +524,44 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      });
     return json({thread,turns});
    }
+  }
+  if(path==='api/chats'){
+   if(request.method==='GET'){
+    const q=url.searchParams.get('q')||'';
+    if(q.length>120)throw fail('搜索关键词过长');
+    return json({chats:chats.list(user.id,q)});
+   }
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   limit('plant-chat:'+user.id,30,60000);
+   const input=await readJson();
+   const plantName=typeof input.plantName==='string'?input.plantName.trim():'';
+   if(!plantName||plantName.length>120)throw fail('请输入 1 至 120 字的植物名称');
+   if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
+   const matched=findKnowledge(plantName);
+   const plant=matched?.name||plantName,rank=matched?.rank||'';
+   const subject=observationSubject(plant,rank,plantName,randomUUID());
+   const opened=chats.ensure(user.id,{subject,plant,rank});
+   if(!opened)throw fail('植物会话数量已达上限，请先清理一条旧会话',409);
+   return json(opened,opened.messages.length?200:201);
+  }
+  if(path==='api/chats/resolve'&&request.method==='GET'){
+   const {saved,plant,rank,subject}=questionRecord(user.id,selectionFrom(url.searchParams));
+   const found=chats.resolve(user.id,subject.key);
+   return json({chat:found?.chat||null,label:subject.label,plant,rank,canShare:subject.canShare,turnId:saved?.id||null,messages:found?.messages||[]});
+  }
+  const chatMatch=/^api\/chats\/([a-f0-9-]{36})$/.exec(path);
+  if(chatMatch){
+   const chatId=chatMatch[1];
+   if(request.method==='GET'){
+    const found=chats.get(user.id,chatId);
+    if(!found)throw fail('植物会话不存在',404);
+    return json(found);
+   }
+   if(request.method==='DELETE'){
+    if(!chats.remove(user.id,chatId))throw fail('植物会话不存在',404);
+    return json({ok:true});
+   }
+   throw fail('不支持此操作',405);
   }
   if(path==='api/observation-library'&&request.method!=='POST'){
    if(request.method==='DELETE'){
@@ -491,7 +581,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     catch(error){if(error.status)throw error;throw fail('观察记忆格式无效')}
     if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
    }
-   const {saved,subject}=questionRecord(user.id,selection);
+   const {saved,chatId:resolvedChatId,subject}=questionRecord(user.id,selection);
    if(request.method==='POST'){
     const note=typeof edit?.note==='string'?edit.note.trim():'',share=edit?.share??false;
     if(!note||note.length>300||typeof share!=='boolean')throw fail('每条观察记忆需填写 1 至 300 个字符');
@@ -503,19 +593,21 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     if(!recordId(id))throw fail('观察记忆无效');
     if(!observations.remove(user.id,id,subject.key))throw fail('观察记忆不存在',404);
    }
-   return json({label:subject.label,canShare:subject.canShare,turnId:saved.id,notes:observations.list(user.id,subject.key)});
+   return json({label:subject.label,canShare:subject.canShare,turnId:saved?.id||null,chatId:resolvedChatId||null,notes:observations.list(user.id,subject.key)});
   }
   if(path==='api/ask/images'&&request.method==='GET'){
    limit('ask-images:'+user.id,20,60000);
-   const {saved,plant,rank,subject}=questionRecord(user.id,selectionFrom(url.searchParams));
+   const selection=selectionFrom(url.searchParams);
+   const {saved,chat,chatId,plant,rank,subject,record}=questionRecord(user.id,selection);
    const matched=findKnowledge(plant,rank),name=matched?.name||plant;
    const photos=[...materials.bookPhotos(name),...localPhotos(name)].slice(0,4);
    if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
-   const threadId=url.searchParams.get('threadId');
-   if(!askTurn.get(threadId,user.id,saved.id,saved.id))throw fail('这条识别记录已不存在',404,'ask_record_missing');
+   const targetOk=chat?Boolean(chats.get(user.id,chat.id)):Boolean(askTurn.get(selection.threadId,user.id,saved.id,saved.id));
+   if(!targetOk)throw fail('这条识别记录已不存在',404,'ask_record_missing');
    const text=photos.length?'找到 '+photos.length+' 张「'+subject.label+'」的参考图片。':
     '本次没有查到学名匹配、可在对话中展示的植物参考图。';
-   return json({text,images:photos});
+   const savedChatId=chats.recordExchange(user.id,{chatId:chat?.id||chatId,subject,plant,rank,record,question:'我想要更多图片',answer:text,meta:{images:photos}});
+   return json({text,images:photos,chatId:savedChatId});
   }
   if(path==='api/ask'&&request.method==='POST'){
    if(!dshAvailable)throw fail('植物问答的 DSH 运行时尚未安装，请联系管理员',503);
@@ -527,8 +619,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     try{input=JSON.parse((await body(request,48*1024)).toString())}
     catch(error){if(error.status)throw error;throw fail('问答提交格式无效')}
     if(!input||typeof input!=='object')throw fail('问答提交格式无效');
-    const {apiKey:submittedKey,rememberKey=false,provider='deepseek',model='',question,threadId,turnId=null,candidateIndex,history=[]}=input;
-    const {saved,plant,rank,record,subject}=questionRecord(user.id,{threadId,turnId,candidateIndex});
+    const {apiKey:submittedKey,rememberKey=false,provider='deepseek',model='',question,chatId=null,threadId=null,turnId=null,candidateIndex,history=[]}=input;
+    const {saved,chat,chatId:resolvedChatId,plant,rank,record,subject}=questionRecord(user.id,{chatId,threadId,turnId,candidateIndex});
     if(submittedKey!==undefined&&!validApiKey(submittedKey)||typeof rememberKey!=='boolean')throw fail('请填写所选平台的 API Key');
     if(['baseURL','endpoint','url'].some(field=>Object.hasOwn(input,field)))throw fail('请选择站点已配置的服务商');
     const route=routeForQuestion(askProviders,provider,model);
@@ -576,7 +668,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      throw error;
     }
     if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
-    if(!askTurn.get(threadId,user.id,saved.id,saved.id))throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
+    const targetOk=chat?Boolean(chats.get(user.id,chat.id)):Boolean(askTurn.get(threadId,user.id,saved.id,saved.id));
+    if(!targetOk)throw fail('这条识别记录已不存在，请从现有记录中提问',404,'ask_record_missing');
     if(!verified&&rememberKey&&submittedKey!==undefined&&!request.signal.aborted)askCredentials.save(user.id,route,apiKey);
     const sources=uniqueSources([...evidence,...materials.matches(materialNames).map(item=>({title:item.title,url:item.link||item.file})),...knowledge.flatMap(entry=>[
      {title:entry.name+' · '+entry.sourceName,url:entry.source},
@@ -588,9 +681,14 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
      '本次核对到的资料：\n'+evidence.map(item=>item.title+'：'+item.text).join('\n'):knowledge.length?
      '本次核对到的名录记录：'+knowledge.map(item=>item.name+(item.family?'（'+item.family+'）':'')).join('、')+'。专题资料仍待核对。':
      '本次未找到可核对的物种资料。';
-    return json({text:plainReply(text),model:result.model,provider:route.label,truncated:!genericDenial&&result.truncated,
-     savedKey:Boolean(sealed||!verified&&rememberKey&&submittedKey!==undefined),sources,
-     ...((focus==='appearance'||/外观|外表|长什么样|形态|辨别|区分/.test(question))?{images:gallery.photos}:{})});
+    const cleanText=plainReply(text);
+    const images=(focus==='appearance'||/外观|外表|长什么样|形态|辨别|区分/.test(question))?gallery.photos:undefined;
+    const truncated=!genericDenial&&result.truncated;
+    const savedChatId=chats.recordExchange(user.id,{chatId:chat?.id||resolvedChatId,subject,plant,rank,record,question:question.trim(),answer:cleanText,
+     meta:{model:result.model,provider:route.label,truncated,sources,...(images?{images}:{})}});
+    return json({text:cleanText,model:result.model,provider:route.label,truncated,
+     savedKey:Boolean(sealed||!verified&&rememberKey&&submittedKey!==undefined),sources,chatId:savedChatId,
+     ...(images?{images}:{})});
    }finally{asking=false}
   }
   if(path==='api/reference'&&request.method==='GET'){
@@ -716,15 +814,17 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     if(nameReview.length)answer.nameReview=nameReview;
     if(refinement)answer.refinement=refinement;
     const id=thread?.id||randomUUID(),turnId=randomUUID(),created=now();
+    const identity=threadPlantIdentity(id,answer,name);
     sql.exec('BEGIN IMMEDIATE');
     try{
      if(thread){
       if(!sql.prepare('SELECT id FROM threads WHERE id=? AND owner=?').get(id,user.id))throw fail('记录已删除，未恢复记录',409);
-     }else sql.prepare('INSERT INTO threads VALUES (?,?,?,?,?)').run(id,user.id,text.trim().slice(0,40)||'照片识别',created,created);
+     }else sql.prepare('INSERT INTO threads VALUES (?,?,?,?,?)').run(id,user.id,text.trim().slice(0,40)||identity.label||'照片识别',created,created);
      answer.round=savedRounds.all(id,user.id).reduce((round,turn)=>turnRound(round,turn.round),0)+1;
      sql.prepare('INSERT INTO turns VALUES (?,?,?,?,?,?)').run(turnId,id,user.id,text,JSON.stringify(answer),created);
+     upsertThreadPlant.run(id,user.id,identity.key,identity.label);
      sql.prepare('UPDATE threads SET updated=? WHERE id=? AND owner=?').run(created,id,user.id);
-     pruneOwner.run(user.id,historyLimit);removeEmpty.run(user.id);refreshOwnerTitles.run(user.id);sql.exec('COMMIT');
+     pruneOwner(user.id);refreshOwnerTitles.run(user.id);sql.exec('COMMIT');
     }catch(error){sql.exec('ROLLBACK');throw error}
     return json({threadId:id,turnId,answer:{...enrichIdentification(answer),...(archiveClues.length?{archiveClues}:{})}});
    }finally{active.delete(user.id)}

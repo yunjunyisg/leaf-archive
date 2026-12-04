@@ -9,28 +9,35 @@ async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'
 test('independent accounts, scoped sessions and separate history; actual image bytes reach the mainland vision endpoint',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const r=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()});assert.equal(r.status,200);const data=await r.json();assert.equal(data.answer.candidates[0].name,'蒲公英属');assert.equal(data.remaining,undefined);assert.equal(f.calls[0].url,'https://open.bigmodel.cn/api/paas/v4/chat/completions');assert.equal(f.calls[0].body.model,'glm-4.6v-flash');assert.deepEqual(f.calls[0].body.messages[1].content[1].image_url,{url:'data:image/png;base64,'+image.toString('base64')});assert.equal(f.calls[0].body.thinking.type,'disabled');assert.deepEqual((await (await f.request('api/threads',{cookie:b.cookie})).json()).threads,[]);for(const method of ['GET','DELETE'])assert.equal((await f.request('api/threads/'+data.threadId,{method,cookie:b.cookie})).status,404);assert.equal((await f.request('api/threads',{cookie:'leaf_session=forged'})).status,401);assert.ok((await readdir(f.directory)).every(name=>name.startsWith('plant-id.sqlite')));const session=await f.request('api/session',{cookie:a.cookie});assert.equal((await session.json()).provider,'智谱开放平台');const logout=await f.request('api/logout',{method:'POST',cookie:a.cookie});assert.match(logout.headers.get('Set-Cookie'),/Path=\/plant-id\/; HttpOnly; SameSite=Strict; Secure/);assert.equal((await f.request('api/threads',{cookie:a.cookie})).status,401)}finally{await f.close()}});
 test('follow-up uses only the selected owner history; deleting a thread does not delete another app or other accounts',async()=>{const f=await fixture();try{const a=await f.register(),b=await f.register('second_user');const data=await(await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()})).json();assert.equal((await f.request('api/identify',{method:'POST',cookie:b.cookie,body:f.form({threadId:data.threadId})})).status,404);const next=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({threadId:data.threadId,text:'叶缘有锯齿',images:[]})});assert.equal(next.status,200);assert.match(f.calls[1].body.messages[1].content[0].text,/蒲公英属/);assert.equal(f.calls[1].body.messages[1].content.length,1);const turns=(await(await f.request('api/threads/'+data.threadId,{cookie:a.cookie})).json()).turns;assert.equal(turns.length,2);assert.equal((await f.request('api/threads/'+data.threadId,{method:'DELETE',cookie:a.cookie})).status,200);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns').get().n,0);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM users').get().n,2)}finally{await f.close()}});
 test('origin, consent, malformed images and empty input fail before any paid request',async()=>{const f=await fixture();try{const a=await f.register();assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form(),headers:{Origin:'https://other.example'}})).status,403);for(const form of [f.form({consent:'no'}),f.form({images:[Buffer.from('not an image')]}),f.form({images:[],text:''}),f.form({images:[image,image,image,image]})])assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:form})).status,400);assert.equal(f.calls.length,0)}finally{await f.close()}});
-test('keeps only ten results per account across sessions; old daily limits never block calls',async()=>{
+test('keeps ten plant identification records without counting follow-up rounds toward the limit; old daily limits never block calls',async()=>{
  const f=await fixture({env:{PLANT_ID_DAILY_LIMIT:'1',PLANT_ID_GLOBAL_DAILY_LIMIT:'1'}});
  try{
   const a=await f.register(),b=await f.register('second_user');
   const identify=(user,text,threadId)=>f.request('api/identify',{method:'POST',cookie:user.cookie,body:f.form({text,threadId})});
-  const first=await(await identify(a,'最早旧记录')).json(),second=await(await identify(a,'会话旧标题')).json();
+  const first=await(await identify(a,'最早植物')).json(),second=await(await identify(a,'多轮植物')).json();
   assert.equal(first.answer.round,1);
   // A thread stored before round numbering can still be continued.
   f.app.sql.prepare("UPDATE turns SET answer=json_remove(answer,'$.round') WHERE id=?").run(second.turnId);
   assert.equal((await identify(b,'其他账号结果')).status,200);
   for(let index=0;index<10;index++){
-   const response=await identify(a,'新结果'+index,second.threadId);
+   const response=await identify(a,'补充轮次'+index,second.threadId);
    assert.equal(response.status,200);
    assert.equal((await response.json()).answer.round,index+2);
   }
-  assert.equal((await f.request('api/threads/'+first.threadId,{cookie:a.cookie})).status,404);
+  assert.equal((await f.request('api/threads/'+first.threadId,{cookie:a.cookie})).status,200);
   const {thread,turns}=await(await f.request('api/threads/'+second.threadId,{cookie:a.cookie})).json();
-  assert.equal(thread.title,'新结果0');
-  assert.deepEqual(turns.map(turn=>turn.description),Array.from({length:10},(_,i)=>'新结果'+i));
-  assert.deepEqual(turns.map(turn=>turn.answer.round),Array.from({length:10},(_,i)=>i+2));
+  assert.equal(thread.title,'多轮植物');
+  assert.deepEqual(turns.map(turn=>turn.description),['多轮植物',...Array.from({length:10},(_,i)=>'补充轮次'+i)]);
+  assert.deepEqual(turns.map(turn=>turn.answer.round),Array.from({length:11},(_,i)=>i+1));
+  for(let index=0;index<9;index++){
+   const extra=await identify(a,'新增植物'+index);
+   assert.equal(extra.status,200);
+  }
+  assert.equal((await f.request('api/threads/'+first.threadId,{cookie:a.cookie})).status,404);
+  assert.equal((await f.request('api/threads/'+second.threadId,{cookie:a.cookie})).status,200);
+  assert.equal((await(await f.request('api/threads',{cookie:a.cookie})).json()).threads.length,10);
   assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns WHERE owner=?').get(b.user.id).n,1);
-  assert.equal(f.calls.length,13);
+  assert.equal(f.calls.length,22);
  }finally{await f.close()}
 });
 test('unconfigured service is explicit and cannot fabricate results or leak server keys',async()=>{const f=await fixture({env:{PLANT_ID_API_KEY:''}});try{const a=await f.register();assert.equal((await(await f.request('api/session',{cookie:a.cookie})).json()).configured,false);const r=await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form()});assert.equal(r.status,503);assert.equal(f.calls.length,0);assert.equal(f.app.sql.prepare('SELECT count(*) n FROM threads').get().n,0);assert.equal((await f.request('persona.txt')).status,404);assert.equal((await f.request('server.mjs')).status,404)}finally{await f.close()}});
@@ -366,17 +373,23 @@ test('only explicit common names go to the lookup service and a name alone canno
  }finally{await f.close()}
 });
 
-test('identification and history have independent navigation and content',async()=>{
+test('identification, history and chats have independent navigation and content',async()=>{
  const f=await fixture();
  try{
   const home=await(await f.request('')).text();
   assert.match(home,/id="history" class="history" hidden/);
+  assert.match(home,/id="chats" class="history" hidden/);
   assert.doesNotMatch(home,/href="\/plant-id\/ocr"/);
   const history=await(await f.request('history')).text();
   assert.match(history,/data-view="history"/);
   assert.match(history,/href="\/plant-id\/history" aria-current="page"/);
   assert.match(history,/id="identify-view" hidden/);
   assert.doesNotMatch(history,/id="history" class="history" hidden/);
+  const chats=await(await f.request('chats')).text();
+  assert.match(chats,/data-view="chats"/);
+  assert.match(chats,/href="\/plant-id\/chats" aria-current="page"/);
+  assert.match(chats,/id="identify-view" hidden/);
+  assert.doesNotMatch(chats,/id="chats" class="history" hidden/);
  }finally{await f.close()}
 });
 
@@ -941,5 +954,95 @@ test('admin book page supports chunked local PDF uploads up to 1 GiB without a p
    body:JSON.stringify({threadId,turnId,apiKey:'test-library-key',question:'Drosera ordensis 生长在哪里？'})})).json();
   assert.match(asked.text,/沙质溪流/);
   assert.ok(asked.sources.every(item=>/^https?:\/\//i.test(item.url)));
+ }finally{await f.close()}
+});
+
+test('history limit tracks distinct plant species while preserving multi-thread entries of the same species',async()=>{
+ const drosera={...answer,summary:'可能是好望角茅膏菜',resolution:{rank:'species',reason:'长叶柄腺毛特征明显。'},
+  candidates:[{name:'好望角茅膏菜',scientificName:'Drosera capensis',rank:'种',probability:80,evidence:['长条形叶片'],distinguish:['核对托叶']}],otherProbability:20};
+ let mode='species';
+ const f=await fixture({fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify(mode==='species'?drosera:answer)}}]})});
+ try{
+  const a=await f.register();
+  const roseOne=await(await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({text:'第一株好望角茅膏菜'})})).json();
+  mode='genus';
+  for(let i=0;i<9;i++){
+   assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({text:'其他植物'+i})})).status,200);
+  }
+  mode='species';
+  const roseTwo=await(await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({text:'第二株好望角茅膏菜'})})).json();
+  const threadsAfterSame=(await(await f.request('api/threads',{cookie:a.cookie})).json()).threads;
+  assert.equal(threadsAfterSame.length,11);
+  assert.ok(threadsAfterSame.some(item=>item.id===roseOne.threadId));
+  assert.ok(threadsAfterSame.some(item=>item.id===roseTwo.threadId));
+  mode='genus';
+  assert.equal((await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({text:'第11种植物'})})).status,200);
+  const threadsAfterNew=(await(await f.request('api/threads',{cookie:a.cookie})).json()).threads;
+  assert.equal(threadsAfterNew.length,11);
+  assert.equal(threadsAfterNew.filter(item=>item.title==='其他植物0').length,0);
+  assert.ok(threadsAfterNew.some(item=>item.id===roseOne.threadId));
+ }finally{await f.close()}
+});
+
+test('plant chat conversations persist per user & species, support search, and survive identification record deletion or clearing',async()=>{
+ const capensis={...answer,summary:'可能是好望角茅膏菜',resolution:{rank:'species',reason:'狭长叶片密被腺毛。'},
+  candidates:[{name:'好望角茅膏菜',scientificName:'Drosera capensis',rank:'种',probability:82,evidence:['长条形叶片'],distinguish:['核对花梗']}],otherProbability:18};
+ const dshCalls=[];
+ const f=await fixture({
+  fetchImpl:async()=>Response.json({choices:[{message:{content:JSON.stringify(capensis)}}]}),
+  dshAnswer:async req=>{
+   dshCalls.push(req);
+   return {text:'这是关于好望角茅膏菜的详细解答：喜欢明亮散射光与洁净软水。',model:'deepseek-chat',truncated:false};
+  },
+ });
+ try{
+  const a=await f.register(),b=await f.register('other_user');
+  const {threadId,turnId}=await(await f.request('api/identify',{method:'POST',cookie:a.cookie,body:f.form({text:'窗台种植的一株捕虫植物'})})).json();
+  const resolvedBefore=await(await f.request('api/chats/resolve?'+new URLSearchParams({threadId,turnId}),{cookie:a.cookie})).json();
+  assert.equal(resolvedBefore.chat,null);
+  assert.equal(resolvedBefore.messages.length,0);
+  const ask1=await(await f.request('api/ask',{method:'POST',cookie:a.cookie,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({threadId,turnId,apiKey:'test-key-123456',question:'这种植物适合什么光照和湿度？'})})).json();
+  assert.ok(ask1.chatId);
+  assert.match(ask1.text,/好望角茅膏菜/);
+  const gallery=await(await f.request('api/ask/images?'+new URLSearchParams({threadId,turnId}),{cookie:a.cookie})).json();
+  assert.equal(gallery.chatId,ask1.chatId);
+  const listAll=await(await f.request('api/chats',{cookie:a.cookie})).json();
+  assert.equal(listAll.chats.length,1);
+  assert.equal(listAll.chats[0].id,ask1.chatId);
+  assert.equal(listAll.chats[0].messageCount,4);
+  assert.equal((await(await f.request('api/chats?q=Drosera',{cookie:a.cookie})).json()).chats.length,1);
+  assert.equal((await(await f.request('api/chats?q=湿度',{cookie:a.cookie})).json()).chats.length,1);
+  assert.equal((await(await f.request('api/chats?q=仙人掌',{cookie:a.cookie})).json()).chats.length,0);
+  assert.equal((await(await f.request('api/chats',{cookie:b.cookie})).json()).chats.length,0);
+  assert.equal((await f.request('api/chats/'+ask1.chatId,{cookie:b.cookie})).status,404);
+  assert.equal((await f.request('api/chats/'+ask1.chatId,{method:'DELETE',cookie:b.cookie})).status,404);
+  assert.equal((await f.request('api/ask',{method:'POST',cookie:b.cookie,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({chatId:ask1.chatId,apiKey:'test-key-123456',question:'越权测试'})})).status,404);
+  assert.equal((await f.request('api/threads/'+threadId,{method:'DELETE',cookie:a.cookie})).status,200);
+  assert.equal((await f.request('api/threads',{method:'DELETE',cookie:a.cookie})).status,200);
+  assert.equal(f.app.sql.prepare('SELECT count(*) n FROM threads WHERE owner=?').get(a.user.id).n,0);
+  assert.equal(f.app.sql.prepare('SELECT count(*) n FROM turns WHERE owner=?').get(a.user.id).n,0);
+  const afterClear=await(await f.request('api/chats/'+ask1.chatId,{cookie:a.cookie})).json();
+  assert.equal(afterClear.messages.length,4);
+  assert.equal(afterClear.messages[0].role,'user');
+  assert.equal(afterClear.messages[0].content,'这种植物适合什么光照和湿度？');
+  const followUp=await f.request('api/ask',{method:'POST',cookie:a.cookie,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({chatId:ask1.chatId,apiKey:'test-key-123456',question:'那需要施肥吗？',
+    history:[{question:afterClear.messages[0].content,answer:afterClear.messages[1].content}]})});
+  assert.equal(followUp.status,200);
+  const followUpJson=await followUp.json();
+  assert.equal(followUpJson.chatId,ask1.chatId);
+  const savedNote=await f.request('api/ask/memory?chatId='+ask1.chatId,{method:'POST',cookie:a.cookie,
+   headers:{'Content-Type':'application/json'},body:JSON.stringify({note:'夏末开花前不要移盆',share:false})});
+  assert.equal(savedNote.status,200);
+  assert.equal((await savedNote.json()).notes.length,1);
+  const started=await f.request('api/chats',{method:'POST',cookie:a.cookie,headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({plantName:'Drosera ordensis'})});
+  assert.equal(started.status,201);
+  const startedJson=await started.json();
+  assert.equal((await f.request('api/chats/'+ask1.chatId,{method:'DELETE',cookie:a.cookie})).status,200);
+  assert.equal((await(await f.request('api/chats',{cookie:a.cookie})).json()).chats.length,1);
+  assert.equal(f.app.sql.prepare('SELECT count(*) n FROM plant_observations WHERE owner=?').get(a.user.id).n,1);
  }finally{await f.close()}
 });

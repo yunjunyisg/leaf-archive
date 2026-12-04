@@ -2,15 +2,30 @@
 <aside class="id-rail"><a class="id-brand" href="/plant-id/"><img src="/plant-id/icon.svg" width="36" height="36" alt="">识植助手</a><nav aria-label="识植助手导航">
 <a class="id-nav-item" href="/plant-id/" aria-current="page"><span aria-hidden="true">⌕</span>植物识别</a>
 <a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
+<a class="id-nav-item" href="/plant-id/chats"><span aria-hidden="true">◈</span>植物会话</a>
 
 </nav>
 </aside>
 <header class="topbar"><a class="brand" href="/plant-id/"><img src="/plant-id/icon.svg" alt="" width="38" height="38"><span>识植助手</span></a><nav aria-label="应用与账号"><a class="web-switch" href="/">切换应用</a><button id="account" class="subtle">登录 / 注册</button></nav></header>
 <main class="single-main">
 <section id="history" class="history" hidden aria-labelledby="history-title">
- <div class="history-head"><h1 id="history-title">识别记录</h1><div class="history-actions"><button type="button" id="history-memory">记忆</button><a href="/plant-id/" class="button">新建识别</a></div></div>
- <p class="muted">保留最近 10 条识别结果，每轮算一条。</p>
+ <div class="history-head"><h1 id="history-title">识别记录</h1><div class="history-actions"><button type="button" id="history-clear" class="subtle" hidden>清空记录</button><button type="button" id="history-memory">记忆</button><a href="/plant-id/" class="button">新建识别</a></div></div>
+ <p class="muted">保留最近 10 个植物种类的识别记录（同一识别会话的多轮补充识别不重复计数）；清除或覆盖识别记录不会删除「植物会话」和「观察记忆」。</p>
  <div id="history-list"><p class="muted">登录后查看自己的记录。</p></div>
+</section>
+<section id="chats" class="history" hidden aria-labelledby="chats-title">
+ <div class="history-head"><h1 id="chats-title">植物会话</h1><div class="history-actions"><button type="button" id="chats-memory">记忆</button><a href="/plant-id/" class="button">新建识别</a></div></div>
+ <p class="muted">按植物种类独立保存你与植物知识拓展助手的会话记录，清除识别记录后仍可在这里查找并继续对话。</p>
+ <div class="chats-controls">
+  <label class="visually-hidden" for="chat-search">查找植物会话</label>
+  <input id="chat-search" type="search" maxlength="120" placeholder="按植物名称或对话内容查找会话…">
+  <form id="chat-start-form" class="chat-start">
+   <label class="visually-hidden" for="chat-start-plant">输入植物名称发起会话</label>
+   <input id="chat-start-plant" maxlength="120" placeholder="输入植物名称打开会话，如：月季">
+   <button type="submit" class="button pick">打开会话</button>
+  </form>
+ </div>
+ <div id="chats-list"><p class="muted">登录后查看你的植物会话。</p></div>
 </section>
 <section id="identify-view">
  <section class="intro"><h1>植物识别</h1><p>上传照片或描述特征，查看候选植物和辨别依据。</p><p id="model-status" class="service-status" role="status">正在连接识别服务…</p></section>
@@ -76,6 +91,7 @@
 <nav class="id-mobile-nav" aria-label="识植助手移动导航">
 <a class="id-nav-item" href="/plant-id/" aria-current="page"><span aria-hidden="true">⌕</span>植物识别</a>
 <a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
+<a class="id-nav-item" href="/plant-id/chats"><span aria-hidden="true">◈</span>植物会话</a>
 
 </nav>
 <dialog id="material-suggestion">
