@@ -7,3 +7,5 @@
         url: https://gloriouscarnivorousplants.top/plant-id/mcp
         startupTimeoutMs: 5000
         toolCallTimeoutMs: 12000
+    - id: leaf-archive-plant-knowledge-ui
+      name: '@leaf-archive/dsh-plant-knowledge'

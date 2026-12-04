@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,stat} from 'node:fs/promises';
+import {readFile,mkdtemp,rm,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -76,7 +76,7 @@ test('remote plant agent supplies prompts and public read-only candidate lookup 
  try{
   const init=await(await rpc('initialize',{protocolVersion:'2025-06-18'})).json();
   assert.equal(init.result.protocolVersion,'2025-06-18');
-  assert.equal(init.result.serverInfo.version,'1.2.0');
+  assert.equal(init.result.serverInfo.version,'1.3.0');
   assert.match(init.result.instructions,/识植助手/);
   assert.deepEqual(init.result.capabilities,{tools:{},prompts:{}});
   assert.equal((await f.post('mcp',{jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
@@ -423,4 +423,63 @@ test('other plants use exact Chinese and international source results, reusable 
   const cached=await (await ask()).json();
   assert.match(cached.text,/月季花/);
  }finally{await f.close()}
+});
+
+test('dsh knowledge-plugin ships a valid client UI bundle and registers slots cleanly',async()=>{
+ const dir=new URL('../dsh/knowledge-plugin/',import.meta.url);
+ const pkg=JSON.parse(await readFile(new URL('./package.json',dir),'utf8'));
+ assert.equal(pkg.version,'1.3.0');
+ assert.equal(pkg.exports['./client'],'./client.js');
+ assert.ok(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-slots'));
+ const patch=await readFile(new URL('./cordis.patch.yml',dir),'utf8');
+ assert.match(patch,/leaf-archive-plant-knowledge-ui/);
+ const host=await import(new URL('./index.js',dir).href);
+ assert.equal(typeof host.apply,'function');
+ const clientCode=await readFile(new URL('./client.js',dir),'utf8');
+ let loaded=null;
+ const slotsRegistered=[];
+ let tokensApplied=0,tokensReleased=0;
+ const mockReact={createElement:()=>null,useState:v=>[v,()=>{}],useEffect:()=>{},useMemo:fn=>fn(),Fragment:'Fragment'};
+ const win={__ModuleLoader__:{load(def){loaded=def}},addEventListener(){},removeEventListener(){}};
+ const attrs=new Map();
+ const doc={head:{appendChild(){}},getElementById(){return null},createElement(){return {dataset:{},textContent:''}},body:{innerText:'',setAttribute(k,v){attrs.set(k,v)},removeAttribute(k){attrs.delete(k)}}};
+ const fn=new Function('window','document',clientCode);
+ fn(win,doc);
+ assert.equal(loaded.id,'@leaf-archive/dsh-plant-knowledge');
+ const mod=loaded.factory(name=>name==='react'?mockReact:null);
+ assert.ok(mod.inject.includes('slots')&&mod.inject.includes('theme'));
+ let dispose=null;
+ mod.apply({
+  effect(cb){dispose=cb()},
+  slots:{
+   inject(name,factory){slotsRegistered.push(name);const r=factory();return ()=>r},
+   register(meta,comp){return {meta,comp}},
+  },
+  theme:{
+   getTheme:()=>({active:{colorScheme:'light'}}),
+   overrideTokens:()=>{tokensApplied++;return ()=>{tokensReleased++}},
+  },
+  sessions:{
+   list:{getSnapshot:()=>({current:'s1',byId:{s1:{agentPreset:'plant-id',title:'植物识别'}}})},
+   binding:()=>'b1',
+   retain:()=>()=>{},
+  },
+  uiConversation:{binding:()=>({target:()=>({getSnapshot:()=>({legacy:{nodes:[]}}),subscribe:()=>()=>{}}),activate(){}})},
+  on:()=>()=>{},
+ });
+ assert.deepEqual(slotsRegistered,['conversation.session.header.actions','conversation.input.dock','conversation.view','conversation.chat.assistant-actions']);
+ assert.equal(typeof dispose,'function');
+ dispose();
+ assert.equal(tokensApplied,tokensReleased);
+ const parserSrc=clientCode.match(/function stripMd[\s\S]*?function PlantIdResultCard/)[0].replace(/function PlantIdResultCard$/,'');
+ const parsePlantIdResponse=new Function(parserSrc+'; return parsePlantIdResponse;')();
+ const parsed=parsePlantIdResponse('3. 蓟属 Cirsium（菊科 · 属） — 22% 植物描述：莲座期叶片平展。为什么可能：白色绵毛。怎么区分：关键在刺球。查阅植物资料：本轮未查到。');
+ assert.equal(parsed.isPlantId,true);
+ assert.equal(parsed.candidates[0].displayName,'蓟属');
+ assert.equal(parsed.candidates[0].scientificName,'Cirsium');
+ assert.equal(parsed.candidates[0].rankLabel,'菊科 · 属');
+ assert.equal(parsed.candidates[0].probability,22);
+ assert.equal(parsed.candidates[0].description,'莲座期叶片平展。');
+ assert.equal(parsed.candidates[0].evidence,'白色绵毛。');
+ assert.equal(parsed.candidates[0].distinguish,'关键在刺球。');
 });

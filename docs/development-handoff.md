@@ -9,6 +9,7 @@ Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。
 - 识植助手 1.0.42 修复了同一轮候选卡片重复显示的问题。新识别和旧记录共用去重逻辑。45 项测试通过。 [代码提交](https://github.com/yunjunyisg/leaf-archive/commit/5d30716)
 - 1.0.43 调整了 DSH 与 MCP 插件会话，使其对齐识植助手对话格式。 [代码提交](https://github.com/yunjunyisg/leaf-archive/commit/c3abc63)
 - 1.0.44 已发布服务器更新包和 MCP 插件 1.2.0 压缩包。阿里云服务器实际安装版本待核实。 [发布记录](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-web-v1.0.44)
+- 识植助手 1.0.45 / DSH 与 MCP 插件 1.3.0 为 `@leaf-archive/dsh-plant-knowledge` 新增原生 DSH 客户端界面（`client.js`、`index.js`、`icon.svg`）：仅在识植助手会话或「识植卡片」标签页启用的植物学配色、「识植卡片」专属标签页（候选卡片、概率条、双栏依据、可折叠资料与下一步补拍框）、对话输入栏摘要条与单条识别消息卡片弹窗，并优化 `identifyFormat` / `system-prompt.txt` 分行格式。Windows 下 `test/app.mjs` 与 `test/dsh.mjs` 共 45 项中 42 项通过（1 项因 NTFS 无 POSIX `0600` 权限位失败，2 项因缺少 `poppler-utils` 跳过），含新增客户端槽位注册与单行文本解析测试；尚未在重启 DSH 桌面端及 Linux CI 下实测，服务器安装与 Release 待更新。
 
 ## 更新交接记录
 
