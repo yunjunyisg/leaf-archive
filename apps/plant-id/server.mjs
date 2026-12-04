@@ -210,7 +210,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    let message;
    try{message=JSON.parse((await body(request,8192)).toString())}
    catch(error){if(error.status)throw error;return json({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}},400)}
-   return knowledgeMcp(message);
+   return knowledgeMcp(message,{origin,lookupSources:name=>plantSources(name,request.signal)});
   }
   if(!path.startsWith('api/'))return json({error:'页面不存在'},404);
   if(!['GET','POST','DELETE'].includes(request.method))return json({error:'不支持此操作'},405);

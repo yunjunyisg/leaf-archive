@@ -6,4 +6,4 @@
         transport: streamable-http
         url: https://gloriouscarnivorousplants.top/plant-id/mcp
         startupTimeoutMs: 5000
-        toolCallTimeoutMs: 5000
+        toolCallTimeoutMs: 12000

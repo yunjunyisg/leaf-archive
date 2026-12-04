@@ -76,6 +76,8 @@ test('remote plant agent supplies prompts and public read-only candidate lookup 
  try{
   const init=await(await rpc('initialize',{protocolVersion:'2025-06-18'})).json();
   assert.equal(init.result.protocolVersion,'2025-06-18');
+  assert.equal(init.result.serverInfo.version,'1.2.0');
+  assert.match(init.result.instructions,/识植助手/);
   assert.deepEqual(init.result.capabilities,{tools:{},prompts:{}});
   assert.equal((await f.post('mcp',{jsonrpc:'2.0',method:'notifications/initialized'})).status,202);
   const list=await(await rpc('tools/list')).json();
@@ -86,15 +88,32 @@ test('remote plant agent supplies prompts and public read-only candidate lookup 
   const prompt=await(await rpc('prompts/get',{name:'identify_plant'})).json();
   assert.match(prompt.result.messages[0].content.text,/查看|照片/);
   assert.match(prompt.result.messages[0].content.text,/补拍/);
+  assert.match(prompt.result.messages[0].content.text,/观察结果 · 请继续核对/);
   const result=await(await rpc('tools/call',{name:'lookup_plant',arguments:{name:'月季'}})).json();
   assert.equal(result.result.structuredContent.entries[0].name,'Rosa chinensis');
+  assert.equal(result.result.structuredContent.entries[0].displayName,'月季');
+  const ordensis=await(await rpc('tools/call',{name:'lookup_plant',arguments:{name:'Drosera ordensis'}})).json();
+  const ordensisEntry=ordensis.result.structuredContent.entries[0];
+  assert.equal(ordensisEntry.displayName,'银匙茅膏菜');
+  assert.ok(ordensisEntry.facts.some(item=>item.url==='https://doi.org/10.58828/nuy00212'));
+  assert.ok(ordensisEntry.photos.some(photo=>photo.url.startsWith(origin+'/plant-id/photos/')&&/CC BY-SA/.test(photo.license)));
+  assert.ok(ordensisEntry.comparisons.some(item=>item.sources.length>0));
   const run=async args=>(await(await rpc('tools/call',{name:'plant_agent',arguments:args})).json());
   const identification=await run({task:'identify',names:['月季','Dionaea corymbosa',' 月季 ']});
+  assert.equal(identification.result.structuredContent.mode,'识植助手对话模式');
+  assert.match(identification.result.structuredContent.responseFormat,/当前判定层级/);
   assert.deepEqual(identification.result.structuredContent.candidates.map(it=>it.entries[0].name),['Rosa chinensis','Dionaea muscipula']);
   assert.match(identification.result.structuredContent.instructions,/不足/);
+  const deduped=await run({task:'identify',names:['捕蝇草','Dionaea corymbosa','Dionaea muscipula']});
+  assert.equal(deduped.result.structuredContent.acceptedTaxa.length,1);
+  assert.equal(deduped.result.structuredContent.acceptedTaxa[0].name,'Dionaea muscipula');
+  assert.deepEqual(deduped.result.structuredContent.acceptedTaxa[0].matchedInputs,['捕蝇草','Dionaea corymbosa','Dionaea muscipula']);
   const question=await run({task:'question'});
   assert.deepEqual(question.result.structuredContent.candidates,[]);
-  assert.match(question.result.structuredContent.instructions,/一般养护经验/);
+  assert.match(question.result.structuredContent.instructions,/一般园艺经验/);
+  assert.match(question.result.structuredContent.responseFormat,/参考资料/);
+  const questionWithPlant=await run({task:'question',names:['Drosera ordensis']});
+  assert.equal(questionWithPlant.result.structuredContent.acceptedTaxa[0].displayName,'银匙茅膏菜');
   for(const invalid of [{task:'write'},{task:'identify',names:null},{task:'identify',names:Array(5).fill('月季')},
    {task:'identify',names:['月季'],image:'private fixture'}]){
    assert.equal((await run(invalid)).error.code,-32602);
