@@ -28,16 +28,16 @@
 
 如果安装 1.0.0 时本机 3110 连接失败并回滚，直接安装当前版本。旧版启动入口比较了两种不同的路径，服务可能直接退出。新版支持通过安装程序使用的 current 符号链接启动。
 
-下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.43/plant-id-web-v1.0.43.tar.gz)和[校验文件](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.43/SHA256SUMS)，上传到阿里云服务器的 `/root/leaf-migration/`。在服务器管理员终端执行：
+下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.44/plant-id-web-v1.0.44.tar.gz)和[校验文件](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.44/SHA256SUMS)，上传到阿里云服务器的 `/root/leaf-migration/`。在服务器管理员终端执行：
 
 ```bash
 (
 set -e
 cd /root/leaf-migration
 sha256sum -c SHA256SUMS
-gzip -t plant-id-web-v1.0.43.tar.gz
+gzip -t plant-id-web-v1.0.44.tar.gz
 PLANT_ID_INSTALL_DIR=$(mktemp -d /root/leaf-migration/plant-id-verified.XXXXXX)
-tar -xzf plant-id-web-v1.0.43.tar.gz -C "$PLANT_ID_INSTALL_DIR"
+tar -xzf plant-id-web-v1.0.44.tar.gz -C "$PLANT_ID_INSTALL_DIR"
 (cd "$PLANT_ID_INSTALL_DIR" && sha256sum -c SHA256SUMS)
 bash "$PLANT_ID_INSTALL_DIR/deploy/install.sh"
 )
@@ -176,7 +176,7 @@ https://gloriouscarnivorousplants.top/plant-id/mcp
 
 插件提供「识别植物」「植物问答」提示，以及供客户端自动调用的只读工具。照片由当前 AI 客户端读取。工具只接收任务类型及候选名称，查询公开植物资料。原先已经连接共享资料库的用户可继续使用原地址。
 
-[插件配置包（v1.2.0）](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.43/plant-id-mcp-v1.2.0.tar.gz) · [通用连接和 DSH 使用说明](../apps/plant-id/dsh/knowledge-plugin/README.md) · [资料库导入流程](../apps/plant-id/knowledge/README.md)
+[插件配置包（v1.2.0）](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.44/plant-id-mcp-v1.2.0.tar.gz) · [通用连接和 DSH 使用说明](../apps/plant-id/dsh/knowledge-plugin/README.md) · [资料库导入流程](../apps/plant-id/knowledge/README.md)
 
 ## 本次验证范围
 

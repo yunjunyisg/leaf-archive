@@ -20,14 +20,18 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p "require('./apps/plant-id/package.json').version")
+          plugin_version=$(node -p "require('./apps/plant-id/dsh/knowledge-plugin/package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$plugin_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="plant-id-web-v$version"
           output=$(mktemp -d)
           archive="$output/$tag.tar.gz"
+          plugin="$output/plant-id-mcp-v$plugin_version.tar.gz"
           node scripts/package-plant-id.mjs "$archive"
+          tar -czf "$plugin" -C apps/plant-id/dsh/knowledge-plugin .
           folder=$(mktemp -d)
           tar -xzf "$archive" -C "$folder"
           (cd "$folder" && sha256sum --quiet --check SHA256SUMS)
-          (cd "$output" && sha256sum "$tag.tar.gz" > SHA256SUMS)
-          gh release create "$tag" "$archive" "$output/SHA256SUMS" --target "$GITHUB_SHA" \
+          (cd "$output" && sha256sum "$tag.tar.gz" "plant-id-mcp-v$plugin_version.tar.gz" > SHA256SUMS)
+          gh release create "$tag" "$archive" "$plugin" "$output/SHA256SUMS" --target "$GITHUB_SHA" \
             --prerelease --title "识植助手 $version" --generate-notes
