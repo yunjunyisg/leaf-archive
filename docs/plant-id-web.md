@@ -28,16 +28,16 @@
 
 如果安装 1.0.0 时本机 3110 连接失败并回滚，直接安装当前版本。旧版启动入口比较了两种不同的路径，服务可能直接退出。新版支持通过安装程序使用的 current 符号链接启动。
 
-下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.47/plant-id-web-v1.0.47.tar.gz)，上传到阿里云服务器的 `/root/leaf-migration/`（无需单独上传 `SHA256SUMS`，压缩包 SHA256 已内嵌在下面命令中，包内也自带全量 `SHA256SUMS`）。在服务器管理员终端执行：
+下载[识植助手安装包](https://github.com/yunjunyisg/leaf-archive/releases/download/plant-id-web-v1.0.48/plant-id-web-v1.0.48.tar.gz)，上传到阿里云服务器的 `/root/leaf-migration/`（无需单独上传 `SHA256SUMS`，压缩包 SHA256 已内嵌在下面命令中，包内也自带全量 `SHA256SUMS`）。在服务器管理员终端执行：
 
 ```bash
 (
 set -e
 cd /root/leaf-migration
-echo "79f7df0683b6dbccf18910c28a21fe90dbc75875ab6d6d3617b21b4f8510e797  plant-id-web-v1.0.47.tar.gz" | sha256sum -c -
-gzip -t plant-id-web-v1.0.47.tar.gz
+echo "40fd436fc76aa83bf2f542565b7ac5201c91927f6e1a08eeec7a5ad267158c15  plant-id-web-v1.0.48.tar.gz" | sha256sum -c -
+gzip -t plant-id-web-v1.0.48.tar.gz
 PLANT_ID_INSTALL_DIR=$(mktemp -d /root/leaf-migration/plant-id-verified.XXXXXX)
-tar -xzf plant-id-web-v1.0.47.tar.gz -C "$PLANT_ID_INSTALL_DIR"
+tar -xzf plant-id-web-v1.0.48.tar.gz -C "$PLANT_ID_INSTALL_DIR"
 (cd "$PLANT_ID_INSTALL_DIR" && sha256sum -c SHA256SUMS)
 bash "$PLANT_ID_INSTALL_DIR/deploy/install.sh"
 systemctl is-active plant-id.service

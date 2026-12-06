@@ -228,3 +228,24 @@ footer{
 .admin-sidebar a{padding:10px 12px;border-radius:8px}
 .admin-sidebar a[aria-current]{background:#e4eee2;color:var(--green);font-weight:650}
 @media(max-width:590px){.admin-layout{grid-template-columns:1fr;gap:14px}.admin-sidebar{position:static;grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.submission-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.submission-filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 6px}
+.submission-filters button{border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:13px;background:#fff;color:var(--muted)}
+.submission-filters button.is-active{background:#e4eee2;border-color:var(--green);color:var(--green);font-weight:650}
+.submission-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.submission-card-head h3{margin:0}
+.submission-badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:650;line-height:1.4}
+.submission-badge.pending{background:#fdf3dc;color:#7a5310;border:1px solid #ecd59f}
+.submission-badge.approved{background:#e4eee2;color:#174c37;border:1px solid #b8d2b4}
+.submission-badge.rejected{background:#fbeae7;color:#9e442f;border:1px solid #e6b8ae}
+.review-callout{margin:10px 0;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.review-callout strong{display:block;margin-bottom:4px}
+.review-callout p{margin:2px 0}
+.review-callout.pending{background:#fdf8ea;border:1px solid #ead8a8;color:#6c4b12}
+.review-callout.rejected{background:#fcf2f0;border:1px solid #e8c0b8;color:#823523}
+.review-callout.modified{background:#eef5ec;border:1px solid #bfd7bc;color:#1c4734}
+.review-diff-list{margin:4px 0 0;padding-left:18px}
+.review-diff-list li+li{margin-top:6px}
+.review-submission-card{margin-top:14px}
+.review-submission-card .variety-links{margin-top:12px}

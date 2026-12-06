@@ -1104,3 +1104,142 @@ test('plant chat conversations persist per user & species, support search, and s
   assert.equal(f.app.sql.prepare('SELECT count(*) n FROM plant_observations WHERE owner=?').get(a.user.id).n,1);
  }finally{await f.close()}
 });
+
+test('regular users can upload materials, track review status, see admin edits/rejection reasons, and keep old approved material live while resubmission is pending',async()=>{
+ const f=await fixture();
+ try{
+  const admin=await f.register('sub_admin'),user=await f.register('sub_user'),other=await f.register('sub_other');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+  const indexHtml=await(await f.request('')).text();
+  assert.match(indexHtml,/href="\/plant-id\/contribute"/);
+  const contributeHtml=await(await f.request('contribute')).text();
+  assert.match(contributeHtml,/id="submission-form"/);
+  assert.match(contributeHtml,/id="add-material-link"/);
+  assert.match(contributeHtml,/id="submissions-list"/);
+  assert.equal((await f.request('api/submissions')).status,401);
+
+  const form=new FormData();
+  form.set('chineseName','银匙茅膏菜');
+  form.set('aliases','匙叶茅膏菜');
+  form.set('latinName','Drosera ordensis');
+  form.set('title','普通用户投稿资料');
+  form.set('sourceDetail','个人栽培记录');
+  form.append('link','https://example.org/user-src-1');
+  form.append('link','https://example.org/user-src-2');
+  form.set('note','初始提交的正文描述');
+  form.set('attachment',new File(['初始文本附件'],'note.txt'));
+  const created=await f.request('api/submissions',{method:'POST',cookie:user.cookie,body:form});
+  assert.equal(created.status,201);
+  const {id}=await created.json();
+  const extra=new FormData();
+  extra.set('attachment',new File([image],'leaf.png',{type:'image/png'}));
+  assert.equal((await f.request('api/submissions?'+new URLSearchParams({id,append:'1'}),{method:'POST',cookie:user.cookie,body:extra})).status,201);
+
+  assert.deepEqual((await(await f.request('api/materials?name=Drosera+ordensis',{cookie:user.cookie})).json()).items,[]);
+  const myInitial=await(await f.request('api/submissions',{cookie:user.cookie})).json();
+  assert.equal(myInitial.items.length,1);
+  assert.equal(myInitial.items[0].status,'pending');
+  assert.equal(myInitial.items[0].attachments.length,2);
+  const subFileUrl=myInitial.items[0].attachments[0].file.replace('/plant-id/','');
+  assert.equal((await f.request(subFileUrl,{cookie:other.cookie})).status,403);
+  assert.equal((await f.request(subFileUrl,{cookie:user.cookie})).status,200);
+  assert.equal((await f.request(subFileUrl,{cookie:admin.cookie})).status,200);
+  assert.equal((await f.request('api/admin/submissions',{cookie:user.cookie})).status,403);
+  const queue1=await(await f.request('api/admin/submissions',{cookie:admin.cookie})).json();
+  assert.equal(queue1.items.length,1);
+
+  const postJson=(path,cookie,body)=>f.request(path,{method:'POST',cookie,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  assert.equal((await postJson('api/admin/submissions',admin.cookie,{id,decision:'reject'})).status,400);
+  const rej1=await postJson('api/admin/submissions',admin.cookie,{id,decision:'reject',rejectReason:'请补充更明确的产地或文献页码'});
+  assert.equal(rej1.status,200);
+  const myRejected=await(await f.request('api/submissions?status=rejected',{cookie:user.cookie})).json();
+  assert.equal(myRejected.items.length,1);
+  assert.equal(myRejected.items[0].rejectReason,'请补充更明确的产地或文献页码');
+  assert.deepEqual((await(await f.request('api/materials?name=Drosera+ordensis',{cookie:user.cookie})).json()).items,[]);
+
+  const resubmit=new FormData();
+  resubmit.set('chineseName','银匙茅膏菜');
+  resubmit.set('aliases','匙叶茅膏菜');
+  resubmit.set('latinName','Drosera ordensis');
+  resubmit.set('title','普通用户投稿资料');
+  resubmit.set('sourceDetail','植物志第 18 页');
+  resubmit.append('link','https://example.org/user-src-1');
+  resubmit.append('link','https://example.org/user-src-2');
+  resubmit.set('note','补充页码后的正文描述');
+  assert.equal((await f.request('api/submissions?'+new URLSearchParams({id}),{method:'POST',cookie:user.cookie,body:resubmit})).status,200);
+  const afterResubmit=await(await f.request('api/submissions?status=pending',{cookie:user.cookie})).json();
+  assert.equal(afterResubmit.items.length,1);
+  assert.equal(afterResubmit.items[0].rejectReason,'');
+
+  const reviewForm=new FormData();
+  reviewForm.set('id',id);
+  reviewForm.set('decision','approve');
+  reviewForm.set('chineseName','银匙茅膏菜');
+  reviewForm.set('aliases','匙叶茅膏菜');
+  reviewForm.set('latinName','Drosera ordensis');
+  reviewForm.set('title','普通用户投稿资料（规范标题）');
+  reviewForm.set('sourceDetail','植物志第 18 页');
+  reviewForm.append('link','https://example.org/user-src-1');
+  reviewForm.append('link','https://example.org/admin-verified');
+  reviewForm.set('note','管理员修订后的终稿正文');
+  reviewForm.set('removeAttachment',myInitial.items[0].attachments[0].id);
+  const approvedRes=await f.request('api/admin/submissions',{method:'POST',cookie:admin.cookie,body:reviewForm});
+  assert.equal(approvedRes.status,200);
+  const approvedJson=await approvedRes.json();
+  assert.equal(approvedJson.adminModified,true);
+  assert.deepEqual(approvedJson.adminChanges.map(item=>item.field),['title','links','note','attachments']);
+
+  const myApproved=await(await f.request('api/submissions?status=approved',{cookie:user.cookie})).json();
+  assert.equal(myApproved.items.length,1);
+  assert.equal(myApproved.items[0].adminModified,true);
+  assert.equal(myApproved.items[0].adminChanges.find(c=>c.field==='title').before,'普通用户投稿资料');
+  assert.equal(myApproved.items[0].adminChanges.find(c=>c.field==='title').after,'普通用户投稿资料（规范标题）');
+
+  const liveBefore=await(await f.request('api/materials?name=Drosera+ordensis',{cookie:other.cookie})).json();
+  assert.equal(liveBefore.items.length,1);
+  assert.equal(liveBefore.items[0].title,'普通用户投稿资料（规范标题）');
+  assert.match(liveBefore.items[0].note,/管理员修订后的终稿正文/);
+  assert.equal(liveBefore.items[0].attachments.length,1);
+  assert.equal(liveBefore.items[0].attachments[0].filename,'leaf.png');
+
+  const secondEdit=new FormData();
+  secondEdit.set('chineseName','银匙茅膏菜');
+  secondEdit.set('latinName','Drosera ordensis');
+  secondEdit.set('title','用户尝试二改未审标题');
+  secondEdit.set('sourceDetail','新增个人观测');
+  secondEdit.append('link','https://example.org/user-draft-v2');
+  secondEdit.set('note','用户二改等待审核的正文');
+  assert.equal((await f.request('api/submissions?'+new URLSearchParams({id}),{method:'POST',cookie:user.cookie,body:secondEdit})).status,200);
+
+  const myPendingV2=await(await f.request('api/submissions?status=pending',{cookie:user.cookie})).json();
+  assert.equal(myPendingV2.items.length,1);
+  assert.equal(myPendingV2.items[0].hasPublished,true);
+  assert.equal(myPendingV2.items[0].adminModified,false);
+  const liveDuringPending=await(await f.request('api/materials?name=Drosera+ordensis',{cookie:other.cookie})).json();
+  assert.equal(liveDuringPending.items[0].title,'普通用户投稿资料（规范标题）');
+  assert.match(liveDuringPending.items[0].note,/管理员修订后的终稿正文/);
+  assert.deepEqual(liveDuringPending.items[0].links,['https://example.org/user-src-1','https://example.org/admin-verified']);
+
+  assert.equal((await postJson('api/admin/submissions',admin.cookie,{id,decision:'reject',rejectReason:'二改需附带对比图'})).status,200);
+  const liveAfterRejectV2=await(await f.request('api/materials?name=Drosera+ordensis',{cookie:other.cookie})).json();
+  assert.equal(liveAfterRejectV2.items[0].title,'普通用户投稿资料（规范标题）');
+  assert.match(liveAfterRejectV2.items[0].note,/管理员修订后的终稿正文/);
+
+  const thirdEdit=new FormData();
+  thirdEdit.set('chineseName','银匙茅膏菜');
+  thirdEdit.set('latinName','Drosera ordensis');
+  thirdEdit.set('title','用户完善二改标题');
+  thirdEdit.set('sourceDetail','完善观测记录');
+  thirdEdit.append('link','https://example.org/user-final-v3');
+  thirdEdit.set('note','用户完善后的二改正文');
+  assert.equal((await f.request('api/submissions?'+new URLSearchParams({id}),{method:'POST',cookie:user.cookie,body:thirdEdit})).status,200);
+  const approveV2=await postJson('api/admin/submissions',admin.cookie,{id,decision:'approve'});
+  assert.equal(approveV2.status,200);
+  assert.equal((await approveV2.json()).adminModified,false);
+  const liveAfterApproveV2=await(await f.request('api/materials?name=Drosera+ordensis',{cookie:other.cookie})).json();
+  assert.equal(liveAfterApproveV2.items.length,1);
+  assert.equal(liveAfterApproveV2.items[0].title,'用户完善二改标题');
+  assert.match(liveAfterApproveV2.items[0].note,/用户完善后的二改正文/);
+  assert.deepEqual(liveAfterApproveV2.items[0].links,['https://example.org/user-final-v3']);
+ }finally{await f.close()}
+});

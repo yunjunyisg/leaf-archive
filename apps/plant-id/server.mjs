@@ -168,7 +168,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  }catch(error){sql.exec('ROLLBACK');sql.close();throw error}
  function account(request){const raw=request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||!/^[a-f0-9]{64}$/.test(raw))return null;return sql.prepare('SELECT users.id,users.username FROM sessions JOIN users ON users.id=sessions.owner WHERE sessions.token=? AND sessions.expires>?').get(hash(raw),now())||null}
  const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
- const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['chats',['index.html','text/html; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
+ const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['chats',['index.html','text/html; charset=utf-8']],['contribute',['contribute.html','text/html; charset=utf-8']],['contribute.js',['contribute.js','text/javascript; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
  files.set('admin',['admin.html','text/html; charset=utf-8']);
  files.set('admin/sources',['admin.html','text/html; charset=utf-8']);
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
@@ -241,8 +241,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(url.pathname==='/plant-id')return new Response(null,{status:308,headers:{Location:base}});
   if(!url.pathname.startsWith(base))return json({error:'页面不存在'},404);
   const path=url.pathname.slice(base.length);
-  if(request.method==='GET'&&['ocr','ocr/','history/','chats/'].includes(path)){
-   return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':path==='chats/'?base+'chats':base,'Cache-Control':'no-store'}});
+  if(request.method==='GET'&&['ocr','ocr/','history/','chats/','contribute/'].includes(path)){
+   return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':path==='chats/'?base+'chats':path==='contribute/'?base+'contribute':base,'Cache-Control':'no-store'}});
   }
   if(['admin','admin/books','admin/reviews','admin/sources'].includes(path)){
    const user=account(request);
@@ -314,6 +314,56 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    authorizeLibrary();
    materials.review(input.id,input.decision==='approve');
    return json({ok:true});
+  }
+  if(path==='api/submissions'){
+   if(request.method==='GET'){
+    const status=url.searchParams.get('status')||'',offset=Number(url.searchParams.get('offset')||0);
+    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
+    return json(materials.mySubmissions(user.id,{status,offset}));
+   }
+   if(request.method==='DELETE'){
+    const id=url.searchParams.get('id');
+    if(!recordId(id))throw fail('资料编号无效');
+    if(!materials.removeSubmission(id,user.id))throw fail('投稿资料不存在',404);
+    return json({ok:true});
+   }
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   const id=url.searchParams.get('id'),append=url.searchParams.get('append')==='1';
+   if((id!==null||append)&&!recordId(id))throw fail('资料编号无效');
+   if(!append)limit('user-submissions:'+user.id,15,60000);
+   const authorizeUser=()=>{if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401)};
+   const raw=await body(request,materialUploadLimit);
+   let form;
+   try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
+   catch{throw fail('请用资料表单提交内容')}
+   if(append)return json({id:await materials.appendSubmission(id,user.id,form,authorizeUser)},201);
+   return json({id:await materials.saveSubmission(user.id,form,authorizeUser,id)},id?200:201);
+  }
+  if(path==='api/admin/submissions'){
+   authorizeLibrary();
+   if(request.method==='GET'){
+    const offset=Number(url.searchParams.get('offset')||0);
+    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
+    return json(materials.submissionQueue(offset));
+   }
+   if(request.method!=='POST')throw fail('不支持此操作',405);
+   const contentType=(request.headers.get('Content-Type')||'').toLowerCase();
+   let id,decision,rejectReason='',form=null,edited=null;
+   if(contentType.includes('multipart/form-data')){
+    const raw=await body(request,materialUploadLimit);
+    try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
+    catch{throw fail('请用审核表单提交内容')}
+    id=form.get('id');decision=form.get('decision');rejectReason=form.get('rejectReason')??'';
+   }else{
+    const input=await readJson();
+    id=input.id;decision=input.decision;rejectReason=input.rejectReason??'';
+    if(['chineseName','latinName','aliases','taxon','title','note','link','links','sourceDetail','removeAttachment'].some(k=>Object.hasOwn(input,k))){
+     edited=input;
+    }
+   }
+   if(!recordId(id)||!['approve','reject'].includes(decision))throw fail('审核操作无效');
+   authorizeLibrary();
+   return json({ok:true,...await materials.reviewSubmission(id,user.id,{decision,rejectReason,form,edited})});
   }
   if(path==='api/admin/source-catalog'){
    authorizeLibrary();
@@ -503,6 +553,12 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    const id=path.slice('api/material-file/'.length);
    if(!recordId(id))throw fail('附件不存在',404);
    return materials.file(id)||json({error:'附件不存在'},404);
+  }
+  if(path.startsWith('api/submission-file/')&&request.method==='GET'){
+   limit('submission-file:'+user.id,100,60000);
+   const id=path.slice('api/submission-file/'.length);
+   if(!recordId(id))throw fail('附件不存在',404);
+   return materials.submissionFile(id,user.id)||json({error:'附件不存在'},404);
   }
   if(path==='api/logout'&&request.method==='POST'){const raw=request.headers.get('Cookie').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=')).slice(cookieName.length+1);sql.prepare('DELETE FROM sessions WHERE token=?').run(hash(raw));return json({ok:true},200,{'Set-Cookie':cookie('')})}
   if(path==='api/threads'&&request.method==='GET'){return json({threads:sql.prepare(`SELECT t.id,t.title,coalesce(tp.plant_label,'') AS plantLabel,

@@ -70,8 +70,19 @@
  </section>
 </main>
 <main class="admin-main" id="admin-reviews" hidden>
- <section class="intro"><h1>修改审核</h1><p>批准后，玩家建议的修改才会写入资料库。</p></section>
- <section class="workspace">
+ <section class="intro"><h1>修改审核</h1><p>审核普通用户上传的新资料或修改，以及玩家对已有资料的修改建议。批准后写入资料库。</p></section>
+ <section class="workspace" aria-labelledby="submission-reviews-heading">
+  <h2 id="submission-reviews-heading">用户上传资料审核</h2>
+  <p class="muted">可直接修改上方字段或附件后点击「审核通过」，系统会自动标出你修改过的部分反馈给用户；点击「审核失败」须填写失败原因。</p>
+  <p id="submission-review-status" role="status"></p>
+  <div id="submission-review-queue"></div>
+  <nav class="material-pages" aria-label="投稿审核分页">
+   <button class="subtle" id="submission-review-prev" type="button" hidden>上一页</button>
+   <button class="subtle" id="submission-review-next" type="button" hidden>下一页</button>
+  </nav>
+ </section>
+ <section class="workspace material-list" aria-labelledby="edit-reviews-heading">
+  <h2 id="edit-reviews-heading">已有资料修改建议</h2>
   <p id="review-status" role="status"></p>
   <div id="review-queue"></div>
   <nav class="material-pages" aria-label="审核分页">
