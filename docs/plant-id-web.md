@@ -34,7 +34,7 @@
 (
 set -e
 cd /root/leaf-migration
-echo "c2fc369056b6afc1615e566bc987d05f7e5ce1ec45e0f0a29b92207199f9929e  plant-id-web-v1.0.47.tar.gz" | sha256sum -c -
+echo "79f7df0683b6dbccf18910c28a21fe90dbc75875ab6d6d3617b21b4f8510e797  plant-id-web-v1.0.47.tar.gz" | sha256sum -c -
 gzip -t plant-id-web-v1.0.47.tar.gz
 PLANT_ID_INSTALL_DIR=$(mktemp -d /root/leaf-migration/plant-id-verified.XXXXXX)
 tar -xzf plant-id-web-v1.0.47.tar.gz -C "$PLANT_ID_INSTALL_DIR"
