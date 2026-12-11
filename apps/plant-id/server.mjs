@@ -174,6 +174,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
  files.set('admin/books',['admin.html','text/html; charset=utf-8']);
  files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
+ for(const n of [0,5,14,18,21,31,42,54,63,72,77,84])files.set('waiting-icons/plant-'+n+'.webp',['waiting-icons/plant-'+n+'.webp','image/webp']);
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
  function comparisonPhoto(names,images){
   if(!images.length||images.length>=3)return null;
@@ -208,7 +209,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   const key=path+(app?':client':'');
   let resource=publicResources.get(key);
   if(!resource){
-   let content=readFileSync(new URL('./public/'+file,import.meta.url),type==='image/jpeg'?null:'utf8');
+   let content=readFileSync(new URL('./public/'+file,import.meta.url),type.startsWith('image/')&&type!=='image/svg+xml'?null:'utf8');
    if(app)content=content.replace('class="id-app"','class="id-app id-native"');
    if(path==='history'){
     content=content.replace('data-view="identify"','data-view="history"')

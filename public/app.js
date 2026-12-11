@@ -187,7 +187,38 @@ function previewUploadedPhoto(thumbnail){
 document.addEventListener('click',event=>{const image=event.target instanceof Element?event.target.closest('.upload-preview-image'):null;if(image){event.preventDefault();previewUploadedPhoto(image)}});
 document.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target instanceof Element&&event.target.matches('.upload-preview-image')){event.preventDefault();previewUploadedPhoto(event.target)}});
 
-function renderStats(){const d=data(),date=today(),careCount=d.filter(p=>isDue(p,date)||p.status==='需关注').length;$('#statTotal').innerHTML=d.length+'<small>株</small>';$('#statFamilies').innerHTML=new Set(d.map(x=>x.family).filter(Boolean)).size+'<small>科</small>';$('#statPrice').innerHTML='¥ '+money(d.reduce((s,p)=>s+Number(p.price||0),0))+'<small>CNY</small>';$('#statCare').innerHTML=careCount+'<small>株</small>';const careBox=$('#statCare').parentElement;if(careBox){careBox.dataset.due=String(careCount>0);careBox.classList.add('stat-action');careBox.title='点击查看待养护植物';careBox.onclick=()=>{if(classificationPage||originsPage)location.href='/?section=care';else{section='care';render()}}}const totalBox=$('#statTotal').parentElement;if(totalBox){totalBox.classList.add('stat-action');totalBox.title='点击查看全部植物';totalBox.onclick=()=>{if(classificationPage||originsPage)location.href='/?section=all';else{section='all';render()}}}const famBox=$('#statFamilies').parentElement;if(famBox){famBox.classList.add('stat-action');famBox.title='前往分类树查看';famBox.onclick=()=>{if(!classificationPage)location.href='/classification'}};$('#navcount').textContent=records.length;$('#allCount').textContent=d.length;$('#demoLabel').hidden=!$('#demo').checked}
+function formatHeaderDate(){
+ const now=new Date(),weeks=['日','一','二','三','四','五','六'];
+ return (now.getMonth()+1)+' 月 '+now.getDate()+' 日 · 星期'+weeks[now.getDay()]+' · '+greetingPeriod();
+}
+function recentCareCounts(plants){
+ const counts=[0,0,0,0,0,0,0],now=new Date();now.setHours(0,0,0,0);
+ const keys=[];
+ for(let i=6;i>=0;i--){const d=new Date(now.getTime()-i*86400000);keys.push(dateFormat.format(d))}
+ for(const p of plants){
+  if(p.lastWater){const idx=keys.indexOf(p.lastWater);if(idx>=0)counts[idx]++}
+  for(const l of (p.logs||[])){if(l&&l.date){const idx=keys.indexOf(l.date);if(idx>=0)counts[idx]++}}
+ }
+ return counts;
+}
+function renderStats(){
+ const d=data(),date=today(),careCount=d.filter(p=>isDue(p,date)||p.status==='需关注').length;
+ $('#statTotal').innerHTML=d.length+'<small>株</small>';
+ $('#statFamilies').innerHTML=new Set(d.map(x=>x.family).filter(Boolean)).size+'<small>科</small>';
+ $('#statPrice').innerHTML='¥ '+money(d.reduce((s,p)=>s+Number(p.price||0),0))+'<small>CNY</small>';
+ $('#statCare').innerHTML=careCount+'<small>株</small>';
+ const careBox=$('#statCare').parentElement;if(careBox){careBox.dataset.due=String(careCount>0);careBox.classList.add('stat-action');careBox.title='点击查看待养护植物';careBox.onclick=()=>{if(classificationPage||originsPage)location.href='/?section=care';else{section='care';render()}}}
+ const totalBox=$('#statTotal').parentElement;if(totalBox){totalBox.classList.add('stat-action');totalBox.title='点击查看全部植物';totalBox.onclick=()=>{if(classificationPage||originsPage)location.href='/?section=all';else{section='all';render()}}}
+ const famBox=$('#statFamilies').parentElement;if(famBox){famBox.classList.add('stat-action');famBox.title='前往分类树查看';famBox.onclick=()=>{if(!classificationPage)location.href='/classification'}}
+ const statsBar=$('.stats');
+ if(statsBar&&!classificationPage&&!originsPage){
+  let rhythm=statsBar.querySelector('.garden-rhythm');
+  if(!rhythm){rhythm=document.createElement('aside');rhythm.className='garden-rhythm';statsBar.append(rhythm)}
+  const counts=recentCareCounts(d);
+  rhythm.innerHTML='<span>本周照料节律</span><span class="rhythm-dots" aria-hidden="true">'+counts.map(n=>'<i class="'+(n>=3?'l3':n===2?'l2':n===1?'l1':'')+'"></i>').join('')+'</span>';
+ }
+ $('#navcount').textContent=records.length;$('#allCount').textContent=d.length;$('#demoLabel').hidden=!$('#demo').checked;
+}
 function renderTree(){
  if(taxonomyReparent?.dragging){taxonomyRenderDeferred=true;return}taxonomyRenderDeferred=false;
  const q=$('#search').value.trim().toLowerCase();
@@ -247,7 +278,7 @@ if(section==='care'){const care=d.filter(p=>!['已赠出','已死亡'].includes(
 if(!d.length){$('#content').innerHTML=empty(data().length?'没有找到匹配的植物':'你的花园，从第一株开始',data().length?'试试其他关键词，或清除分类与位置筛选。':'点击“新增植物”，导入照片并建立第一份档案。',data().length?'no-match':'first-plant');$('#firstPlant')?.addEventListener('click',()=>openEditor());return}
 if(view==='grid'){$('#content').innerHTML='<div class="cards">'+d.map(p=>'<article class="plant-card" tabindex="0" role="button" aria-label="查看'+escape(p.name)+'档案" data-id="'+escape(p.id)+'"><div class="card-photo">'+photo(p)+'<span class="badge '+((p.status==='需关注'||isDue(p,date))?'attention':'')+'">'+escape(p.status||'生长中')+'</span><span class="photo-number">'+escape(p.number)+'</span></div><div class="card-body"><div class="card-top"><h2>'+escape(p.name)+'</h2><span class="card-family">'+escape(p.family||'未分类')+'</span></div><div class="latin">'+escape(p.latin||'尚未填写学名')+'</div><div class="card-meta"><span>⌖ '+escape(p.location||'未设置位置')+'</span><strong>'+(p.price===''?'未记录价格':'¥ '+money(p.price))+'</strong></div><div class="card-bottom"><span>'+escape(p.source||'未填写来源')+'</span><span>'+escape(companionshipLabel(p,date))+'</span></div></div></article>').join('')+'</div>'}else{$('#content').innerHTML='<div class="table-wrap"><table><thead><tr><th>植物</th><th>收藏编号</th><th>科 / 属</th><th>来源 / 来源编号</th><th>产地</th><th>位置</th><th>价格</th><th>状态</th></tr></thead><tbody>'+d.map(p=>'<tr tabindex="0" data-id="'+escape(p.id)+'"><td>'+escape(p.name)+'<small><i>'+escape(p.latin)+'</i></small></td><td>'+escape(p.number)+'</td><td>'+escape(p.family||'未分类')+'<small>'+escape(p.genus)+'</small></td><td>'+escape(p.source||'未填写')+'<small>'+escape(p.sourceNumber)+'</small></td><td>'+escape(p.origin||'未填写')+'</td><td>'+escape(p.location)+'</td><td>¥ '+money(p.price)+'</td><td>'+escape(p.status)+'</td></tr>').join('')+'</tbody></table></div>'}bindCards()}
 function bindCards(){for(const el of $$('[data-id]')){el.onclick=()=>openDetail(el.dataset.id);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetail(el.dataset.id)}}}}
-function render(){renderStats();$('#filterLabel').textContent='';renderOptions();for(const n of $$('.nav'))n.classList.toggle('active',!classificationPage&&!originsPage&&n.dataset.section===section);$('[data-page-link=classification]').classList.toggle('active',classificationPage);$('[data-page-link=origins]').classList.toggle('active',originsPage);const title=originsPage?'产地地图':classificationPage?'分类树':{all:'植物收藏',care:'养护记录',sources:'购入来源'}[section];$('#pageTitle').textContent=title;$('#crumb').textContent=title;const banner=$('.collection-banner');if(banner){const featured=data().find(p=>p.photos?.length);if(featured)banner.style.setProperty('--banner-photo','url("'+featured.photos[0].replace(/["\\]/g,'\\$&')+'")');else banner.style.removeProperty('--banner-photo')}const date=today(),dueCount=data().filter(p=>isDue(p,date)||p.status==='需关注').length;const greeting=greetingPeriod();const collectionSub=loading?'正在推开你的花园门…':!data().length?greeting+'，种下并记录你的第一株植物吧。':dueCount?greeting+'，今天有 '+dueCount+' 株植物该看看盆土与叶片了。':greeting+'，花园状态不错，'+data().length+' 株植物都在安稳生长。';$('#pageSubtitle').textContent=originsPage?'从世界到城市与区县，查看植物的原生地。':classificationPage?'从界到种及种下分类，整理参考图与植物档案。':{all:collectionSub,care:'记下浇水、换盆与新叶，照顾每一个生长阶段。',sources:'把植物的来处，留在它的档案里。'}[section];renderContent()}
+function render(){renderStats();$('#filterLabel').textContent='';renderOptions();for(const n of $$('.nav'))n.classList.toggle('active',!classificationPage&&!originsPage&&n.dataset.section===section);$('[data-page-link=classification]').classList.toggle('active',classificationPage);$('[data-page-link=origins]').classList.toggle('active',originsPage);const title=originsPage?'产地地图':classificationPage?'分类树':{all:'植物收藏',care:'养护记录',sources:'购入来源'}[section];$('#pageTitle').textContent=title;$('#crumb').textContent=title;const banner=$('.collection-banner');if(banner){let dateEl=banner.querySelector('.banner-date');if(!dateEl){dateEl=document.createElement('div');dateEl.className='banner-date';banner.firstElementChild?.prepend(dateEl)}dateEl.textContent=formatHeaderDate();if(!banner.querySelector('.banner-art')&&$('#newPlant')){const right=document.createElement('div');right.className='banner-right';const art=pickBotanicalArt(today());const img=document.createElement('img');img.className='banner-art';img.src=art.src;img.alt='';img.loading='lazy';$('#newPlant').before(right);right.append(img,$('#newPlant'))}}const date=today(),dueCount=data().filter(p=>isDue(p,date)||p.status==='需关注').length;const greeting=greetingPeriod();const collectionSub=loading?'正在推开你的花园门…':!data().length?greeting+'，种下并记录你的第一株植物吧。':dueCount?greeting+'，今天有 '+dueCount+' 株植物该看看盆土与叶片了。':greeting+'，花园状态不错，'+data().length+' 株植物都在安稳生长。';$('#pageSubtitle').textContent=originsPage?'从世界到城市与区县，查看植物的原生地。':classificationPage?'从界到种及种下分类，整理参考图与植物档案。':{all:collectionSub,care:'记下浇水、换盆与新叶，照顾每一个生长阶段。',sources:'把植物的来处，留在它的档案里。'}[section];renderContent()}
 function clearPrivateView(){
  archiveVersion=null;
  closeTaxonomyChoices();taxonomyReparent?.cancel();resetTaxonomyMove();resetTaxonomyDelete();resetTaxonomyAssignment();taxonomyEditor?.open(null);records=[];taxa=[];selected=null;editing=null;photoDraft=[];logDraft=[];photoDateDraft={};photoCaptureDraft={};originDraft=null;originsController?.reset();

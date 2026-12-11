@@ -1,5 +1,5 @@
 import {createPlantQuestion} from '/plant-id/ask.js';
-import {greetingPeriod,createEmptyCard,createBotanicalIllustration} from '/plant-id/botanical-art.js';
+import {greetingPeriod,createEmptyCard} from '/plant-id/botanical-art.js';
 const $=selector=>document.querySelector(selector),state={user:null,configured:false,registration:true,photos:[],threadId:'',busy:false,preparing:0,epoch:0,photoEpoch:0,mode:'login',controller:null};
 const api=async(path,options={})=>{const token=state.epoch,response=await fetch('/plant-id/api/'+path,{credentials:'same-origin',...options});let data;try{data=await response.json()}catch{throw Error('服务器暂时不可用，请稍后重试')}if(!response.ok){if(response.status===401&&token===state.epoch&&!['login','register'].includes(path)){clearPrivate();showAuth()}throw Object.assign(Error(data.error||'操作未完成，请重试'),{code:data.code})}return data};
 let historyRequest=0,chatsRequest=0;
@@ -27,7 +27,51 @@ if($('#try-sample')){$('#try-sample').onclick=()=>{if(state.busy)return;$('#desc
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button,#chats-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
 function renderAuth(){$('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';$('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';$('#auth-toggle').hidden=!state.registration;$('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';$('#password').autocomplete=state.mode==='login'?'current-password':'new-password';$('#auth-error').textContent=''}
-$('#account').onclick=()=>{if(!state.user)return showAuth();location.href='/plant-id/account'};$('#auth-close').onclick=()=>$('#auth').close();$('#auth').addEventListener('close',()=>{$('#password').value=''});$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
+const waitingIcons=[0,5,14,18,21,31,42,54,63,72,77,84].map(n=>'/plant-id/waiting-icons/plant-'+n+'.webp');
+const waitingSlots=[[16,36],[33,68],[50,30],[67,66],[84,38],[24,72],[44,62],[60,28],[76,70]];
+const waitingStageTexts=['正在细看叶片脉络与整体株型…','正在比对相近种属与易混特征…','正在整理区分要点与补拍建议…'];
+function createWaitingStage(){
+ const box=el('section',undefined,'twinkle-stage');
+ box.setAttribute('aria-live','polite');
+ const field=el('div',undefined,'twinkle-field');
+ const caption=el('div',undefined,'twinkle-caption');
+ const stageText=el('strong',waitingStageTexts[0]);
+ const sub=el('small','识别通常需要十几秒，小植物们先出来陪你等一会儿');
+ caption.append(stageText,sub);
+ box.append(field,caption);
+ let slotIdx=Math.floor(Math.random()*waitingSlots.length),iconIdx=Math.floor(Math.random()*waitingIcons.length),stageIdx=0,stopped=false;
+ const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const spawn=(initialDelay)=>{
+  if(stopped||!field.isConnected)return;
+  const slot=waitingSlots[slotIdx%waitingSlots.length];
+  slotIdx+=1+Math.floor(Math.random()*2);
+  const src=waitingIcons[iconIdx%waitingIcons.length];
+  iconIdx+=1+Math.floor(Math.random()*3);
+  const img=document.createElement('img');
+  img.className='twinkle-icon';
+  img.src=src;
+  img.alt='';
+  const jx=(Math.random()-.5)*8,jy=(Math.random()-.5)*10;
+  img.style.left=Math.max(10,Math.min(90,slot[0]+jx))+'%';
+  img.style.top=Math.max(22,Math.min(80,slot[1]+jy))+'%';
+  img.style.setProperty('--rot',((Math.random()-.5)*14).toFixed(1)+'deg');
+  if(initialDelay)img.style.animationDelay=initialDelay;
+  field.append(img);
+  if(!reduced)setTimeout(()=>{if(img.parentNode)img.remove()},4700);
+ };
+ spawn('-2.4s');spawn('-1.1s');spawn('-0.3s');
+ const iconTimer=reduced?null:setInterval(()=>spawn(''),1550);
+ const textTimer=setInterval(()=>{
+  if(stopped||!box.isConnected)return;
+  stageIdx=(stageIdx+1)%waitingStageTexts.length;
+  stageText.textContent=waitingStageTexts[stageIdx];
+ },4500);
+ return {
+  node:box,
+  stop(){stopped=true;if(iconTimer)clearInterval(iconTimer);clearInterval(textTimer);box.remove();}
+ };
+}
+$('#account').onclick=()=>{if(!state.user)return showAuth();location.href='/plant-id/account'};const railBottom=$('.id-side-bottom');if(railBottom)railBottom.onclick=event=>{if(!state.user){event.preventDefault();showAuth()}};$('#auth-close').onclick=()=>$('#auth').close();$('#auth').addEventListener('close',()=>{$('#password').value=''});$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
 $('#auth-form').onsubmit=async event=>{event.preventDefault();const token=state.epoch;$('#auth-submit').disabled=true;$('#auth-toggle').disabled=true;try{const data=await api(state.mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('#username').value,password:$('#password').value})});if(token!==state.epoch)return;state.epoch++;state.user=data.user;$('#auth').close();await loadPage()}catch(error){$('#auth-error').textContent=error.message}finally{$('#auth-submit').disabled=false;$('#auth-toggle').disabled=false}};
 function renderPhotos(){const box=$('#previews');box.replaceChildren();for(const [index,photo]of state.photos.entries()){const wrap=el('div',undefined,'preview'),button=el('button'),img=el('img');button.type='button';button.setAttribute('aria-label','预览第 '+(index+1)+' 张照片');img.loading='lazy';img.src=photo.url;img.alt='待识别植物照片 '+(index+1);button.append(img);button.onclick=()=>{$('#large-photo').src=photo.url;$('#photo-dialog').showModal()};const remove=el('button','移除照片 '+(index+1),'remove');remove.type='button';remove.disabled=state.busy;remove.onclick=()=>{if(state.busy)return;URL.revokeObjectURL(photo.url);state.photos.splice(index,1);renderPhotos()};wrap.append(button,remove);box.append(wrap)}$('#photo-note').hidden=!state.photos.length}
 async function preparePhotos(files){const token=state.photoEpoch;if(state.busy)return;if(state.preparing)return notice('照片正在处理，请稍等。');const incoming=[...files];if(!incoming.length)return;if(incoming.some(f=>!/^image\/(jpeg|png|webp)$/.test(f.type)||f.size>20*1024*1024))return notice('请选择 JPG、PNG 或 WebP，原图单张不超过 20 MiB。');state.preparing++;setBusy(state.busy);notice('正在本机准备识别副本…');try{const prepared=[];try{for(const file of incoming){const bitmap=await createImageBitmap(file);try{const scale=Math.min(1,2048/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.9));if(!blob||blob.size>5*1024*1024)throw Error('识别副本仍然过大，请换一张照片。');prepared.push({blob,url:URL.createObjectURL(blob)})}finally{bitmap.close()}}}catch(error){for(const photo of prepared)URL.revokeObjectURL(photo.url);throw error}if(token!==state.photoEpoch){for(const photo of prepared)URL.revokeObjectURL(photo.url);return}state.photos.push(...prepared);renderPhotos();notice('已选 '+state.photos.length+' 张照片。'+(state.photos.length>3?'提交后会自动分批识别。':'可以补充描述后开始识别。'))}catch(error){if(token===state.photoEpoch)notice(error.message||'无法读取照片，请换成 JPG 或 PNG。')}finally{state.preparing--;$('#photos').value='';setBusy(state.busy)}}
@@ -467,22 +511,8 @@ $('#identify-form').onsubmit=async event=>{
  const controller=new AbortController();
  state.controller=controller;
  setBusy(true);
- const waitingBox=el('article',undefined,'identify-waiting');
- waitingBox.setAttribute('aria-live','polite');
- const waitingArt=createBotanicalIllustration('sprout');
- const waitingBody=el('div',undefined,'identify-waiting-body');
- const waitingStage=el('strong','正在细看叶片纹理、花部与整体株型…');
- const waitingHint=el('p','通常会对比几个近似候选与区分要点，请稍等片刻。','muted');
- const waitingSkeleton=el('div',undefined,'identify-skeleton');
- waitingSkeleton.innerHTML='<span></span><span></span><span></span>';
- waitingBody.append(waitingStage,waitingHint,waitingSkeleton);
- waitingBox.append(waitingArt,waitingBody);
- $('#results').prepend(waitingBox);
- const stageMessages=[
-  [3500,'正在比对相近种属与典型特征…'],
-  [8500,'正在整理区分要点与补拍建议，马上就好…'],
- ];
- const stageTimers=stageMessages.map(([delay,msg])=>setTimeout(()=>{if(waitingBox.isConnected)waitingStage.textContent=msg},delay));
+ const waitingStage=createWaitingStage();
+ $('#results').prepend(waitingStage.node);
  let result=null,processed=0;
  try{
   for(const [index,batch] of batches.entries()){
@@ -519,8 +549,7 @@ $('#identify-form').onsubmit=async event=>{
    notice(multiple?'已识别 '+processed+' 张，未完成的照片可重试。'+message:message);
   }
  }finally{
-  for(const timer of stageTimers)clearTimeout(timer);
-  waitingBox.remove();
+  waitingStage.stop();
   if(token===state.epoch){state.controller=null;setBusy(false)}
  }
 };
