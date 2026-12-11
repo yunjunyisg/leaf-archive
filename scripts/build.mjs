@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises';import path from 'node:path';import {createHash} from 'node:crypto';import {build,transform} from 'esbuild';import {gunzipSync,gzipSync} from 'node:zlib';
+import fs from 'node:fs/promises';import path from 'node:path';import {fileURLToPath} from 'node:url';import {createHash} from 'node:crypto';import {build,transform} from 'esbuild';import {gunzipSync,gzipSync} from 'node:zlib';
 await fs.mkdir('dist/server',{recursive:true});await fs.mkdir('dist/worker',{recursive:true});await fs.mkdir('dist/.openai',{recursive:true});await fs.mkdir('dist/drizzle',{recursive:true});
 // These pages share one editor contract; fail the build if a page falls behind.
 const editorTemplates=await Promise.all(['index','classification','origins'].map(async page=>{const html=await fs.readFile('public/'+page+'.html','utf8');const editor=html.match(/<dialog id="editor"[\s\S]*?<\/dialog>/)?.[0];if(!editor)throw Error('页面缺少植物编辑表单：'+page);return editor}));
@@ -10,9 +10,9 @@ async function binary(bytes,extension){const sha256=createHash('sha256').update(
 const mapBuild=await build({entryPoints:['public/origin-map.js'],bundle:true,format:'esm',platform:'browser',target:'es2018',charset:'utf8',minify:true,write:false});
 function clientPlugin(native){return {name:'client-script',setup(b){
  if(native){
-  b.onResolve({filter:/public-assets\.js$/},()=>({path:new URL('../standalone/native-assets.mjs',import.meta.url).pathname}));
+  b.onResolve({filter:/public-assets\.js$/},()=>({path:fileURLToPath(new URL('../standalone/native-assets.mjs',import.meta.url))}));
   b.onLoad({filter:/\.(gz|png|webp|ico|zip)$/},async a=>({contents:'export default '+JSON.stringify(await binary(await fs.readFile(a.path),path.extname(a.path).slice(1))),loader:'js'}));
-  b.onLoad({filter:/public\/assets\.json$/},async a=>{const all=JSON.parse(await fs.readFile(a.path,'utf8')),result={};for(const [key,value] of Object.entries(all))result[key]=await binary(Buffer.from(value.slice(value.indexOf(',')+1),'base64'),'jpg');return {contents:'export default '+JSON.stringify(result),loader:'js'}});
+  b.onLoad({filter:/public[/\\]assets\.json$/},async a=>{const all=JSON.parse(await fs.readFile(a.path,'utf8')),result={};for(const [key,value] of Object.entries(all))result[key]=await binary(Buffer.from(value.slice(value.indexOf(',')+1),'base64'),'jpg');return {contents:'export default '+JSON.stringify(result),loader:'js'}});
  }
  b.onResolve({filter:/^leaf:admin1-countries$/},()=>({path:'admin1-countries',namespace:'generated'}));
  b.onLoad({filter:/.*/,namespace:'generated'},async()=>{
@@ -20,11 +20,11 @@ function clientPlugin(native){return {name:'client-script',setup(b){
   for(const [code,features] of Object.entries(groups)){const bytes=gzipSync(JSON.stringify({type:'FeatureCollection',features}),{level:9});encoded[code]=native?await binary(bytes,'gz'):'data:application/gzip;base64,'+bytes.toString('base64')}
   return {contents:'export default '+JSON.stringify(encoded),loader:'js'};
  });
- b.onResolve({filter:/\?raw$/},a=>({path:new URL('../'+a.path.replace(/^\.\.\//,'').replace(/\?raw$/,''),import.meta.url).pathname,namespace:'raw'}));
+ b.onResolve({filter:/\?raw$/},a=>({path:fileURLToPath(new URL('../'+a.path.replace(/^\.\.\//,'').replace(/\?raw$/,''),import.meta.url)),namespace:'raw'}));
  b.onLoad({filter:/.*/,namespace:'raw'},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2018',charset:'utf8'})).code,loader:'text'}));
- b.onLoad({filter:/public\/origin-map\.js$/},()=>({contents:mapBuild.outputFiles[0].text,loader:'text'}));
- b.onLoad({filter:/public\/.*\.css$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'css',minify:true})).code,loader:'text'}));
- b.onLoad({filter:/public\/(app|sw)\.js$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2018',charset:'utf8'})).code,loader:'text'}));
+ b.onLoad({filter:/public[/\\]origin-map\.js$/},()=>({contents:mapBuild.outputFiles[0].text,loader:'text'}));
+ b.onLoad({filter:/public[/\\].*\.css$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'css',minify:true})).code,loader:'text'}));
+ b.onLoad({filter:/public[/\\](app|sw)\.js$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2018',charset:'utf8'})).code,loader:'text'}));
 }}}
 const common={entryPoints:['worker/index.js'],bundle:true,minify:true,format:'esm',charset:'utf8',loader:{'.gz':'dataurl','.txt':'text','.html':'text','.css':'text','.png':'dataurl','.webp':'dataurl','.ico':'dataurl','.zip':'dataurl'}};
 await build({...common,platform:'browser',target:'es2018',plugins:[clientPlugin(false)],outfile:'dist/worker/index.js'});

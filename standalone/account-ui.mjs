@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 export const accountUiClient=readFileSync(new URL('./account-ui.js',import.meta.url),'utf8');
-export const compatClient=readFileSync(new URL('../public/compat.js',import.meta.url),'utf8');
+export const compatClient=readFileSync(new URL('./compat.js',import.meta.url),'utf8');
 const css=`@media(max-width:760px){.main>header{display:none!important}}.account-controls #logout,.account-controls #deleteAccount{display:none!important}.stats>[hidden]{display:none!important}a.side-bottom{text-decoration:none}.nav[href="/account"]{min-height:44px}`;
 export async function withAccountUi(response){
  if(!response.body||!response.headers.get('Content-Type')?.includes('text/html'))return response;
