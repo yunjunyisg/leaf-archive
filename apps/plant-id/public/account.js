@@ -1,3 +1,4 @@
+import {greetingPeriod} from '/plant-id/botanical-art.js';
 const $=selector=>document.querySelector(selector);
 const state={user:null,isLibraryAdmin:false,registration:true,epoch:0,mode:'login'};
 
@@ -62,6 +63,8 @@ function renderAccount(data){
  var avatarChar=Array.from(data.user.username)[0];
  $('#avatar-initial').textContent=avatarChar?avatarChar.toUpperCase():'植';
  $('#account-username').textContent=data.user.username;
+ var greetEl=$('#account-greeting');
+ if(greetEl)greetEl.textContent=greetingPeriod()+'，'+data.user.username+'。这里是你的识植档案与偏好设置。';
  $('#account-role').hidden=false;
  $('#account-role').textContent=data.isLibraryAdmin?'资料库管理员':'普通账号';
  $('#account-created').textContent=data.created?'注册时间：'+new Date(data.created).toLocaleString('zh-CN'):'';

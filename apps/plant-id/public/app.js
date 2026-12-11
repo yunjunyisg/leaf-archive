@@ -1,4 +1,5 @@
 import {createPlantQuestion} from '/plant-id/ask.js';
+import {greetingPeriod,createEmptyCard,createBotanicalIllustration} from '/plant-id/botanical-art.js';
 const $=selector=>document.querySelector(selector),state={user:null,configured:false,registration:true,photos:[],threadId:'',busy:false,preparing:0,epoch:0,photoEpoch:0,mode:'login',controller:null};
 const api=async(path,options={})=>{const token=state.epoch,response=await fetch('/plant-id/api/'+path,{credentials:'same-origin',...options});let data;try{data=await response.json()}catch{throw Error('服务器暂时不可用，请稍后重试')}if(!response.ok){if(response.status===401&&token===state.epoch&&!['login','register'].includes(path)){clearPrivate();showAuth()}throw Object.assign(Error(data.error||'操作未完成，请重试'),{code:data.code})}return data};
 let historyRequest=0,chatsRequest=0;
@@ -14,8 +15,15 @@ const resumeLink=$('#resume-identification');
 const pageUrl=new URL(location.href);
 if(!viewingHistory&&pageUrl.hash==='#history-list')location.replace('/plant-id/history');
 function applyRoleNav(user,isLibraryAdmin){for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');if(railAvatar){const ch=user&&Array.from(user.username)[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}if(railName)railName.textContent=user?user.username:'未登录';if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号'}
-function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;if(state.controller)state.controller.abort();state.controller=null;state.user=null;applyRoleNav(null,false);state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(el('p','登录后查看你的植物会话。','muted'));$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
-async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&(!data.user||data.user.id!==state.user.id))clearPrivate();state.user=data.user;applyRoleNav(data.user,data.isLibraryAdmin);plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
+function makeLoginAction(){
+ const button=el('button','登录 / 注册识植账号','button pick');
+ button.type='button';
+ button.onclick=showAuth;
+ return button;
+}
+function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;if(state.controller)state.controller.abort();state.controller=null;state.user=null;applyRoleNav(null,false);state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(createEmptyCard('notebook','登录后查看你的识别记录','每次拍下的植物与辨别依据都会留在这里，方便以后翻看或继续追问。',makeLoginAction()));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(createEmptyCard('chat','登录后开启你的植物会话','把每种植物的对话与观察记忆分门别类收好，随时接着聊。',makeLoginAction()));$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
+async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&(!data.user||data.user.id!==state.user.id))clearPrivate();state.user=data.user;applyRoleNav(data.user,data.isLibraryAdmin);plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';const modelEl=$('#model-status');if(modelEl){modelEl.dataset.ready=String(Boolean(data.configured));modelEl.textContent=data.configured?'识别服务就绪 · '+data.model:'视觉服务暂未开通，配置后可用';}const greetEl=$('#identify-greeting');if(greetEl)greetEl.textContent=greetingPeriod()+'，'+(data.user?data.user.username+'，':'')+'拍一张植物照片或说说它的样子，一起看看它是谁。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
+if($('#try-sample')){$('#try-sample').onclick=()=>{if(state.busy)return;$('#description').value='叶缘有红色腺毛，呈莲座状贴地生长，花梗细长且顶端略微卷曲';$('#description').focus();notice('已填入一条描述示例，可补充照片或直接修改后开始识别。');};}
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button,#chats-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
 function renderAuth(){$('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';$('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';$('#auth-toggle').hidden=!state.registration;$('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';$('#password').autocomplete=state.mode==='login'?'current-password':'new-password';$('#auth-error').textContent=''}
@@ -274,7 +282,7 @@ function answerDetails(answer,description,{threadId,turnId}){const section=el('a
   actions.append(recordQuestionButton('植物知识拓展助手',{threadId,turnId,label:first&&(first.displayName||first.name)}));
   section.append(actions);
  }
- for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');const label=candidate.displayName||candidate.name,latin=(candidate.knowledge&&candidate.knowledge.name)||candidate.scientificName;name.append(el('h3',label),el('span',[latin===label?'':latin,candidate.rank].filter(Boolean).join(' · '),'scientific'));head.append(name,el('span',candidate.probability+'%','probability'));const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',label+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items]of [['为什么可能',candidate.evidence],['怎么区分',candidate.distinguish]]){const column=el('div');column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);
+ for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');const label=candidate.displayName||candidate.name,latin=(candidate.knowledge&&candidate.knowledge.name)||candidate.scientificName;const tier=candidate.probability>=60?'high':candidate.probability>=25?'mid':'low';const tierLabel=tier==='high'?'最有可能':tier==='mid'?'可供对比':'可能性较低';card.dataset.tier=tier;name.append(el('h3',label),el('span',[latin===label?'':latin,candidate.rank].filter(Boolean).join(' · '),'scientific'));const scoreBox=el('div',undefined,'candidate-score');scoreBox.append(el('span',tierLabel,'score-tag'),el('span',candidate.probability+'%','probability'));head.append(name,scoreBox);const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',label+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items,colClass]of [['为什么可能',candidate.evidence,'evidence-col evidence-pro'],['怎么区分',candidate.distinguish,'evidence-col evidence-diff']]){const column=el('div',undefined,colClass);column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);
  if(threadId&&turnId)card.append(recordQuestionButton('询问这株植物',{threadId,turnId,candidateIndex,label:label||candidate.scientificName}));if(candidate.description){const profile=el('div',undefined,'candidate-description');profile.append(el('h4','植物描述'),el('p',candidate.description),el('small','模型整理的典型特征'));card.append(profile)}card.append(candidateReference(candidate));if(candidate.taxonConflict)card.append(el('p','候选名称已按学名校正。原形态说明与名称冲突，请参考下方的名录资料。','muted'));else card.append(evidence);if(candidate.knowledge)card.append(candidateKnowledge(candidate.knowledge));section.append(card);candidateMaterials(candidate,card)}const other=el('div',undefined,'other');other.append(el('span','其他可能 / 证据不足'),el('strong',answer.otherProbability+'%'));section.append(other);const details=el('details',undefined,'observations');details.append(el('summary','查看本轮观察与待确认特征'));for(const [title,items]of [['照片中可见',answer.observations.visible],['用户描述',answer.observations.described],['待确认',answer.observations.uncertain]]){details.append(el('strong',title));appendList(details,items)}section.append(details);if(answer.followUp.length){const follow=el('div',undefined,'follow-up');follow.append(el('h3','下一步，拍清这些特征'));appendList(follow,answer.followUp);section.append(follow)}section.append(el('p','百分比是当前证据下的粗略估计，会随补充信息变化。','muted'));return section}
 async function openRecord(id){
  if(state.busy||!state.user)return;
@@ -305,7 +313,11 @@ async function history(){
  $('#history-clear').hidden=!data.threads.length;
  const list=$('#history-list');
  list.replaceChildren();
- if(!data.threads.length)list.append(el('p','保存第一条识别结果后，可在此查看。','muted'));
+ if(!data.threads.length){
+  const goLink=el('a','去拍一张植物认认看','button');
+  goLink.href='/plant-id/';
+  list.append(createEmptyCard('notebook','还没有植物识别记录','上传一张照片或描述叶花特征，识别结果和区分要点会留在这里。',goLink));
+ }
  for(const thread of data.threads){
   const row=el('div',undefined,'history-item');
   const open=el('button',undefined,'history-open');
@@ -362,7 +374,9 @@ async function chats(){
  const list=$('#chats-list');
  list.replaceChildren();
  if(!data.chats.length){
-  list.append(el('p',query?'没有找到匹配的植物会话。':'与植物知识拓展助手对话后，或上方输入植物名称发起会话，即可在这里查找全部会话。','muted'));
+  const goLink=query?null:el('a','先去识别一株植物','button pick');
+  if(goLink)goLink.href='/plant-id/';
+  list.append(createEmptyCard('chat',query?'没有找到匹配的植物会话':'还没有植物对话',query?'换个关键词试试，或在上方输入植物名直接发起新会话。':'在识别结果页点击追问，或在上方输入植物名称就能随时聊起来。',goLink));
   return;
  }
  for(const chat of data.chats){
@@ -453,11 +467,27 @@ $('#identify-form').onsubmit=async event=>{
  const controller=new AbortController();
  state.controller=controller;
  setBusy(true);
+ const waitingBox=el('article',undefined,'identify-waiting');
+ waitingBox.setAttribute('aria-live','polite');
+ const waitingArt=createBotanicalIllustration('sprout');
+ const waitingBody=el('div',undefined,'identify-waiting-body');
+ const waitingStage=el('strong','正在细看叶片纹理、花部与整体株型…');
+ const waitingHint=el('p','通常会对比几个近似候选与区分要点，请稍等片刻。','muted');
+ const waitingSkeleton=el('div',undefined,'identify-skeleton');
+ waitingSkeleton.innerHTML='<span></span><span></span><span></span>';
+ waitingBody.append(waitingStage,waitingHint,waitingSkeleton);
+ waitingBox.append(waitingArt,waitingBody);
+ $('#results').prepend(waitingBox);
+ const stageMessages=[
+  [3500,'正在比对相近种属与典型特征…'],
+  [8500,'正在整理区分要点与补拍建议，马上就好…'],
+ ];
+ const stageTimers=stageMessages.map(([delay,msg])=>setTimeout(()=>{if(waitingBox.isConnected)waitingStage.textContent=msg},delay));
  let result=null,processed=0;
  try{
   for(const [index,batch] of batches.entries()){
    if(token!==state.epoch||controller.signal.aborted)return;
-   notice(multiple?'正在识别第 '+(index+1)+' / '+batches.length+' 批照片…':'正在查看照片并比较候选，通常需要十几秒，请稍等。');
+   notice(multiple?'正在识别第 '+(index+1)+' / '+batches.length+' 批照片…':'正在查看照片并比较候选，请稍等片刻。');
    const form=new FormData();
    form.set('text',description);form.set('plantName',plantName);form.set('consent','yes');
    if(refine)form.set('refine','yes');
@@ -489,6 +519,8 @@ $('#identify-form').onsubmit=async event=>{
    notice(multiple?'已识别 '+processed+' 张，未完成的照片可重试。'+message:message);
   }
  }finally{
+  for(const timer of stageTimers)clearTimeout(timer);
+  waitingBox.remove();
   if(token===state.epoch){state.controller=null;setBusy(false)}
  }
 };

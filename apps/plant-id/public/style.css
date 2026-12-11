@@ -291,3 +291,56 @@ footer{
  .account-cards{grid-template-columns:1fr 1fr}
  .account-stat:first-child{grid-column:1/-1}
 }
+.intro-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.intro-head h1{margin:0}
+.service-status{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;background:#eaf1e2;border:1px solid #d1dec8;font-size:12px;color:#27523f}
+.service-status::before{content:"";width:7px;height:7px;border-radius:50%;background:#6b9e56;flex-shrink:0}
+.service-status[data-ready="false"]{background:#fdf4e4;border-color:#ead5a9;color:#7a5310}
+.service-status[data-ready="false"]::before{background:#c98524}
+.dropzone-tips{grid-column:2/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:2px}
+.tip-pill{font-size:12px;color:var(--muted)}
+.id-sample-btn{padding:4px 10px;min-height:32px;font-size:12px;border:1px solid #c9d8c3;border-radius:999px;background:#fff;color:var(--green)}
+.id-sample-btn:hover{background:#e7f0dc}
+.id-empty-card{text-align:center;padding:34px 18px;border:1px dashed #c8d6c1;border-radius:16px;background:radial-gradient(circle at 50% 24%,#fbfdf8 0%,#f0f5e9 100%);margin-top:8px}
+.id-empty-card h3{margin:12px 0 6px;font-size:18px;font-weight:650}
+.id-empty-card p{margin:0 auto 14px;max-width:44ch}
+.id-botanical-art{display:block;margin:0 auto;max-width:100%}
+.identify-waiting{display:flex;align-items:center;gap:16px;padding:20px;margin-top:18px;border:1px solid #d2dfd0;border-radius:18px;background:linear-gradient(135deg,#fffef9 0%,#eff5e9 100%);box-shadow:0 10px 28px #173d300c}
+.identify-waiting .id-botanical-art{width:76px;height:76px;margin:0;flex-shrink:0}
+.identify-waiting-body{min-width:0;flex:1}
+.identify-waiting-body strong{display:block;font-size:15px;color:var(--green);margin-bottom:4px}
+.identify-waiting-body p{margin:0 0 10px}
+.identify-skeleton{display:grid;gap:7px}
+.identify-skeleton span{display:block;height:8px;border-radius:999px;background:#dce7d5;animation:id-pulse 1.6s ease-in-out infinite}
+.identify-skeleton span:nth-child(2){width:78%;animation-delay:.2s}
+.identify-skeleton span:nth-child(3){width:54%;animation-delay:.4s}
+@keyframes id-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.candidate-score{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.score-tag{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#eef4e6;color:#27523f;border:1px solid #d0dec8}
+.candidate[data-tier="high"] .score-tag{background:#e2eee0;color:#174c37;border-color:#b3cfb0}
+.candidate[data-tier="mid"] .score-tag{background:#fdf4e4;color:#7a5310;border-color:#ebd6a5}
+.candidate[data-tier="low"] .score-tag{background:#f2f4f0;color:#626e65;border-color:#dce2db}
+.candidate .scientific{font-family:Georgia,'Times New Roman',serif}
+.evidence-col{padding:12px 14px;border-radius:12px;margin-top:12px}
+.evidence-col h4{margin:0 0 6px}
+.evidence-pro{background:#f2f7ed;border:1px solid #dde8d3}
+.evidence-diff{background:#faf6ec;border:1px solid #ebe1c9}
+.ask-typing{background:#f9fbf6;border-style:dashed}
+.ask-typing-dots{display:inline-flex;gap:4px;margin-left:6px;vertical-align:middle}
+.ask-typing-dots span{width:5px;height:5px;border-radius:50%;background:var(--green);animation:id-bounce 1.2s ease-in-out infinite}
+.ask-typing-dots span:nth-child(2){animation-delay:.2s}
+.ask-typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes id-bounce{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.app-card{box-shadow:0 10px 28px #173d3008;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.app-card:hover{transform:translateY(-3px);box-shadow:0 16px 36px #173d3012;border-color:#bfd0ba}
+.app-tag{display:inline-block;padding:3px 10px;margin-bottom:10px;border-radius:999px;background:#edf3e5;color:#3d634a;font-size:12px;font-weight:600}
+.account-stat{transition:transform .16s ease,background .16s ease}
+.account-stat:hover{transform:translateY(-2px)}
+@media(max-width:540px){
+ .dropzone-tips{grid-column:1/-1}
+ .identify-waiting{flex-direction:column;text-align:center}
+}
+@media(prefers-reduced-motion:reduce){
+ .identify-skeleton span,.ask-typing-dots span{animation:none!important}
+ .app-card,.account-stat{transition:none!important;transform:none!important}
+}

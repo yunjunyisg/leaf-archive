@@ -334,6 +334,19 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   const current=new AbortController();
   pending=current;
   const userMessage=message('你',input,true);
+  const typingBubble=document.createElement('article');
+  typingBubble.className='ask-message ask-typing';
+  const typingTitle=document.createElement('strong');
+  typingTitle.textContent='植物知识拓展助手';
+  const typingBody=document.createElement('p');
+  typingBody.textContent=imagesOnly?'正在挑选可供对比的参考图片':'正在翻阅植物资料并整理思路';
+  const dots=document.createElement('span');
+  dots.className='ask-typing-dots';
+  dots.setAttribute('aria-hidden','true');
+  dots.innerHTML='<span></span><span></span><span></span>';
+  typingBody.append(dots);
+  typingBubble.append(typingTitle,typingBody);
+  messages.append(typingBubble);
   quick.hidden=true;
   question.value='';
   setPanel(null);
@@ -356,6 +369,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    }
    const gallery=reply.images&&reply.images.length?await loadImages(reply.images):null;
    if(pending!==current)return;
+   typingBubble.remove();
    const count=gallery?gallery.children.length:0;
    const text=imagesOnly?(count?'找到 '+count+' 张可查看的植物参考图。':'暂时没有可在对话中展示的植物参考图。'):reply.text;
    const entry=message('植物知识拓展助手',text);
@@ -367,6 +381,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    scrollToReply();
    if(onChatUpdated)onChatUpdated();
   }catch(error){
+   typingBubble.remove();
    if(pending!==current)return;
    userMessage.remove();
    question.value=input;
@@ -378,6 +393,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    }
    notify(error.message);
   }finally{
+   typingBubble.remove();
    if(pending===current){pending=null;updateProvider()}
   }
  });

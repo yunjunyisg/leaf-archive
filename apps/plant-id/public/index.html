@@ -34,8 +34,8 @@
  <div id="chats-list"><p class="muted">登录后查看你的植物会话。</p></div>
 </section>
 <section id="identify-view">
- <section class="intro"><h1>植物识别</h1><p>上传照片或描述特征，查看候选植物和辨别依据。</p><p id="model-status" class="service-status" role="status">正在连接识别服务…</p></section>
-<section class="workspace" aria-label="提交植物照片"><form id="identify-form"><div id="dropzone" class="dropzone"><img src="/plant-id/icon.svg" width="44" height="44" alt=""><div><h2>上传植物照片</h2><p>可搭配整株照和叶、花或果实近照。</p></div><label class="button pick" for="photos">选择照片</label><input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden"><p class="muted">支持拖入和多选 · 原图单张最多 20 MiB · 照片较多时自动分批调用模型</p></div><div id="previews" class="previews"></div><p id="photo-note" class="muted" hidden>识别副本会在本机缩放至最长边 2048 像素，手机或电脑原图不变。照片不会写入本站历史记录。</p><label class="field" for="plantName">已知名称或学名（可选）<input id="plantName" maxlength="120" placeholder="例如：月季或 Rosa chinensis"></label><label class="field" for="description"><span>还有哪些特征？<small>可选，也可只提交描述</small></span><textarea id="description" maxlength="6000" rows="3" placeholder="例如：在成都拍摄，叶片对生，白色小花；也可以补充上一轮没拍清的特征。"></textarea></label><label class="consent"><input id="consent" type="checkbox"><span id="consent-label">同意将本轮照片、描述及当前记录的上一轮结果发送至已配置的中国内地视觉服务，用于此次识别。</span></label><label class="consent"><input id="refine-cultivar" type="checkbox"><span>品种精查 <small>有新比对资料时，最多额外调用一次视觉模型。</small></span></label><div class="submit-row"><p id="quota" class="muted">识别结果是参考线索，不能替代实物核对。</p><button id="submit" class="button" type="submit">开始识别</button><button id="cancel" type="button" class="subtle" hidden>停止等待</button></div></form></section>
+ <section class="intro"><div class="intro-head"><h1>植物识别</h1><p id="model-status" class="service-status" role="status">正在连接识别服务…</p></div><p id="identify-greeting">上传照片或说说它的样子，一起辨认候选植物与区分细节。</p></section>
+<section class="workspace" aria-label="提交植物照片"><form id="identify-form"><div id="dropzone" class="dropzone"><img src="/plant-id/icon.svg" width="44" height="44" alt=""><div><h2>上传植物照片</h2><p>整株搭配叶、花或果实特写，辨认会更准确。</p></div><label class="button pick" for="photos">选择照片</label><input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden"><div class="dropzone-tips"><span class="tip-pill">支持拖入或多选 · 单张不超过 20 MiB</span><button type="button" id="try-sample" class="subtle id-sample-btn">填入示例描述试试</button></div></div><div id="previews" class="previews"></div><p id="photo-note" class="muted" hidden>识别副本会在本机缩放至最长边 2048 像素，手机或电脑原图不变。照片不会写入本站历史记录。</p><label class="field" for="plantName">已知名称或学名（可选）<input id="plantName" maxlength="120" placeholder="例如：月季或 Rosa chinensis"></label><label class="field" for="description"><span>还有哪些特征？<small>可选，也可只提交描述</small></span><textarea id="description" maxlength="6000" rows="3" placeholder="例如：在成都拍摄，叶片对生，白色小花；也可以补充上一轮没拍清的特征。"></textarea></label><label class="consent"><input id="consent" type="checkbox"><span id="consent-label">同意将本轮照片、描述及当前记录的上一轮结果发送至已配置的中国内地视觉服务，用于此次识别。</span></label><label class="consent"><input id="refine-cultivar" type="checkbox"><span>品种精查 <small>有新比对资料时，最多额外调用一次视觉模型。</small></span></label><div class="submit-row"><p id="quota" class="muted">识别结果是参考线索，不能替代实物核对。</p><button id="submit" class="button" type="submit">开始识别</button><button id="cancel" type="button" class="subtle" hidden>停止等待</button></div></form></section>
 </section>
 <p id="notice" role="status" class="notice"></p>
 <a id="resume-identification" class="button pick" href="/plant-id/" hidden>补充识别</a>
@@ -77,8 +77,9 @@
   <div id="ask-messages" role="log" aria-label="问答内容"></div>
   <div id="ask-quick" class="ask-quick" aria-label="快捷提问">
    <button type="button">我想要更多图片</button>
-   <button type="button">这个的外表</button>
-   <button type="button">这个的得名由来</button>
+   <button type="button">最容易和哪种认混？</button>
+   <button type="button">这个名字的由来？</button>
+   <button type="button">日常观察要注意什么？</button>
   </div>
  </div>
  <div class="ask-compose">

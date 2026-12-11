@@ -106,18 +106,35 @@ a.nav{text-decoration:none}
 .page-heading .title-dot{display:none}
 .collection-banner{
  isolation:isolate;min-height:145px;position:relative;overflow:hidden;padding:19px 22px;border:1px solid var(--line);
- border-radius:20px;background:#e4eadb;margin-bottom:17px;
+ border-radius:20px;background:#e4eadb;margin-bottom:17px;box-shadow:0 8px 24px #193e310d;
 }
 .collection-banner::before{
- content:"";position:absolute;z-index:-1;inset:0;
- background:linear-gradient(90deg,#e4eadb 37%,#e4eadb27 79%),url("/assets/Anthurium_crystallinum.jpg") right 42%/66% auto no-repeat;
+ content:"";position:absolute;z-index:-1;top:0;right:0;bottom:0;left:0;inset:0;
+ background:linear-gradient(90deg,#e4eadb 37%,#e4eadb36 80%),var(--banner-photo,url("/assets/Anthurium_crystallinum.jpg")) right 42%/66% auto no-repeat;
 }
 .collection-banner p{color:#304d3d;text-shadow:0 1px #e4eadb}
 .stats{gap:10px;background:transparent;border:0;border-radius:0;margin-bottom:16px}
-.stats>div{border:1px solid var(--line);border-radius:14px;background:#fffef9}
+.stats>div{border:1px solid var(--line);border-radius:14px;background:#fffef9;box-shadow:0 4px 16px #193e3109;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.stats>div.stat-action{cursor:pointer}
+.stats>div.stat-action:hover{transform:translateY(-2px);box-shadow:0 10px 24px #193e3112;border-color:#b9c9b1}
+.stats>div[data-due="true"]{border-color:#e4c890;background:#fffbf0}
+.stats>div[data-due="true"] span{color:#8c611e}
+.stats>div[data-due="true"] span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#c98524;margin-right:6px;vertical-align:1px}
+.stats strong{font-variant-numeric:tabular-nums}
 .cards{gap:14px}
-.plant-card{border-color:var(--line);border-radius:16px;background:#fffef9;contain-intrinsic-size:auto 330px}
+.plant-card{border-color:var(--line);border-radius:16px;background:#fffef9;contain-intrinsic-size:auto 330px;box-shadow:0 4px 16px #193e310a}
+.plant-card:hover{box-shadow:0 14px 30px #193e3116;border-color:#c1d0b9}
 .card-photo{height:clamp(145px,17vw,195px)}
+.latin{font-family:Georgia,'Times New Roman',serif}
+.photo-empty{background:radial-gradient(circle at 50% 42%,#f3f7eb 0%,#e6ede0 100%);padding:12px;text-align:center}
+.photo-empty-art{width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 6px 12px #193e311f);transition:transform .3s ease}
+.plant-card:hover .photo-empty-art{transform:scale(1.06) rotate(-2deg)}
+.empty{background:radial-gradient(circle at 50% 24%,#f9fbf5 0%,#f0f5e9 100%);border:1px dashed #c2d1b6;border-radius:18px;padding:48px 20px}
+.empty-art{display:block;width:116px;height:116px;margin:0 auto 14px;object-fit:contain;filter:drop-shadow(0 10px 18px #193e3120)}
+.care-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0}
+.care-water-quick{padding:9px 14px;font-size:13px;border-radius:8px}
+.detail-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.detail-jump-compare{padding:10px 14px;font-size:13px}
 .classification-panel,.editor,.origin-picker{border-radius:17px}
 @media(max-width:760px){
  .sidebar{padding:0;border:0;background:transparent;overflow:visible}
