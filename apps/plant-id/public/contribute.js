@@ -40,7 +40,7 @@ function applyRoleNav(user,isLibraryAdmin){
  for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);
  for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
  const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
- if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';
+ if(railAvatar){const ch=user&&Array.from(user.username)[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}
  if(railName)railName.textContent=user?user.username:'未登录';
  if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号';
 }
@@ -78,7 +78,7 @@ async function api(path,options={}){
 async function session(){
  const token=state.epoch,data=await api('session');
  if(token!==state.epoch)return data;
- if(state.user&&data.user?.id!==state.user.id)clearPrivate();
+ if(state.user&&(!data.user||data.user.id!==state.user.id))clearPrivate();
  state.user=data.user;
  state.registration=data.registration;
  if(data.isLibraryAdmin){
@@ -147,7 +147,7 @@ addLink.onclick=()=>{
  const row=createLinkRow('');
  linkList.append(row);
  updateLinkControls();
- row.querySelector('input')?.focus();
+ const linkInput=row.querySelector('input');if(linkInput)linkInput.focus();
 };
 
 function editMode(item=null){
@@ -173,7 +173,7 @@ function beginEdit(item){
  form.elements.title.value=item.title||'';
  form.elements.sourceDetail.value=item.sourceDetail||'';
  form.elements.note.value=item.note||'';
- setManualLinks(item.links?.length?item.links:(item.link?[item.link]:[]));
+ setManualLinks(item.links&&item.links.length?item.links:(item.link?[item.link]:[]));
  for(const file of item.attachments||[]){
   const row=el('div',undefined,'material-edit-attachment');
   const label=el('label'),remove=el('input');
@@ -209,19 +209,19 @@ function submissionCard(item){
  const head=el('div',undefined,'submission-card-head');
  head.append(el('h3',item.title),statusBadge(item));
  row.append(head);
- const names=[['中文正式名',item.chineseName],['别名',item.aliases?.join('、')],['拉丁／英文名',item.latinName]];
+ const names=[['中文正式名',item.chineseName],['别名',item.aliases&&item.aliases.join('、')],['拉丁／英文名',item.latinName]];
  if(names.some(([,value])=>value)){
   for(const [label,value] of names)if(value)row.append(el('p',label+'：'+value,'muted'));
  }else if(item.taxon)row.append(el('p',item.taxon,'muted'));
  if(item.sourceDetail)row.append(el('p','出处说明：'+item.sourceDetail,'muted'));
  if(item.note)row.append(el('p',item.note));
- if(item.attachments?.length){
+ if(item.attachments&&item.attachments.length){
   const filesRow=el('div',undefined,'variety-links');
   filesRow.append(el('span','附件：','muted'));
   for(const file of item.attachments)filesRow.append(externalLink(file.filename,file.file));
   row.append(filesRow);
  }
- const itemLinks=item.links?.length?item.links:(item.link?[item.link]:[]);
+ const itemLinks=item.links&&item.links.length?item.links:(item.link?[item.link]:[]);
  if(itemLinks.length){
   const linksRow=el('div',undefined,'variety-links');
   itemLinks.forEach((url,index)=>linksRow.append(externalLink(itemLinks.length>1?'来源链接 '+(index+1):'来源链接',url)));
@@ -237,7 +237,7 @@ function submissionCard(item){
   if(item.hasPublished)box.append(el('p','当前资料库依然沿用你之前已通过的资料，可修改后重新提交审核。','muted'));
   row.append(box);
  }
- if(item.status==='approved'&&item.adminModified&&item.adminChanges?.length){
+ if(item.status==='approved'&&item.adminModified&&item.adminChanges&&item.adminChanges.length){
   const box=el('div',undefined,'review-callout modified');
   box.append(el('strong','管理员在审核时修改了以下部分后通过：'));
   const listEl=el('ul','');
@@ -269,7 +269,7 @@ function submissionCard(item){
    try{
     await api('submissions?'+new URLSearchParams({id:item.id}),{method:'DELETE'});
     if(token!==state.epoch)return;
-    if(editingItem?.id===item.id)resetForm();
+    if(editingItem&&editingItem.id===item.id)resetForm();
     await load(offset,'上传草稿已删除。');
    }catch(error){if(token===state.epoch)listStatus.textContent=error.message}
    finally{remove.disabled=false}
@@ -369,7 +369,7 @@ form.onsubmit=async event=>{
    uploadedAttachments.add(pendingFiles.shift());
   }
   resetForm();
-  status.textContent=wasEditing?.hasPublished?'修改已提交，已重新进入待审核状态；审核通过前资料库仍沿用之前未修改的资料。':'资料已提交，正在等待管理员审核。';
+  status.textContent=wasEditing&&wasEditing.hasPublished?'修改已提交，已重新进入待审核状态；审核通过前资料库仍沿用之前未修改的资料。':'资料已提交，正在等待管理员审核。';
   await load(0);
  }catch(error){
   if(token===state.epoch){

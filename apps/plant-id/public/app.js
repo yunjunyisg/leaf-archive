@@ -13,9 +13,9 @@ $('#chats-memory').onclick=()=>plantQuestion.openLibrary();
 const resumeLink=$('#resume-identification');
 const pageUrl=new URL(location.href);
 if(!viewingHistory&&pageUrl.hash==='#history-list')location.replace('/plant-id/history');
-function applyRoleNav(user,isLibraryAdmin){for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';if(railName)railName.textContent=user?user.username:'未登录';if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号'}
-function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.user=null;applyRoleNav(null,false);state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(el('p','登录后查看你的植物会话。','muted'));$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
-async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&data.user?.id!==state.user.id)clearPrivate();state.user=data.user;applyRoleNav(data.user,data.isLibraryAdmin);plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
+function applyRoleNav(user,isLibraryAdmin){for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');if(railAvatar){const ch=user&&Array.from(user.username)[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}if(railName)railName.textContent=user?user.username:'未登录';if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号'}
+function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;if(state.controller)state.controller.abort();state.controller=null;state.user=null;applyRoleNav(null,false);state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(el('p','登录后查看你的植物会话。','muted'));$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
+async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&(!data.user||data.user.id!==state.user.id))clearPrivate();state.user=data.user;applyRoleNav(data.user,data.isLibraryAdmin);plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button,#chats-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
 function renderAuth(){$('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';$('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';$('#auth-toggle').hidden=!state.registration;$('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';$('#password').autocomplete=state.mode==='login'?'current-password':'new-password';$('#auth-error').textContent=''}
@@ -75,7 +75,7 @@ function candidateReference(candidate){
   return figure;
  }
  figure.append(el('p','正在查找参考图…','muted'));
- referenceQueue.push({figure,name:candidate.knowledge?.name||candidate.scientificName,rank:candidate.rank});
+ referenceQueue.push({figure,name:(candidate.knowledge&&candidate.knowledge.name)||candidate.scientificName,rank:candidate.rank});
  queueMicrotask(loadReferences);
  return figure;
 }
@@ -111,7 +111,7 @@ suggestionForm.onsubmit=async event=>{
 };
 
 function candidateMaterials(candidate,card){
- const names=[candidate.knowledge?.name||candidate.scientificName,candidate.displayName||candidate.name].filter(Boolean);
+ const names=[(candidate.knowledge&&candidate.knowledge.name)||candidate.scientificName,candidate.displayName||candidate.name].filter(Boolean);
  if(!names.length)return;
  const params=new URLSearchParams();
  for(const name of new Set(names))params.append('name',name);
@@ -133,7 +133,7 @@ function candidateMaterials(candidate,card){
     link.href=url;link.target='_blank';link.rel='noopener noreferrer';
     parent.append(link);
    };
-   const itemLinks=item.links?.length?item.links:(item.link?[item.link]:[]);
+   const itemLinks=item.links&&item.links.length?item.links:(item.link?[item.link]:[]);
    itemLinks.forEach((url,index)=>addLink(links,itemLinks.length>1?'查看来源 '+(index+1):'查看来源',url));
    for(const file of documents){
     const row=el('div',undefined,'material-entry');
@@ -193,7 +193,7 @@ const nameReviewLabels={
 };
 const identificationRanks={species:'种',genus:'属',family:'科',undetermined:'待定'};
 function appendNameReview(section,reviews){
- if(!reviews?.length)return;
+ if(!reviews||!reviews.length)return;
  const block=el('section',undefined,'candidate-knowledge');
  block.append(el('h3','名称核对'));
  const list=el('ul');
@@ -217,18 +217,18 @@ function recordQuestionButton(title,record,className='subtle'){
  return button;
 }
 function appendVarietyClues(section,clues){
- if(!clues?.length)return;
+ if(!clues||!clues.length)return;
  const panel=el('section',undefined,'variety-clues');
  panel.append(el('h3','品种与产地线索'));
  const types={cultivar:'栽培品种',species:'物种对比',locality:'产地标签'};
  for(const clue of clues){
   const block=el('article');
   block.append(el('strong',clue.label+' · '+(types[clue.kind]||'待核对')));
-  if(clue.visible?.length)block.append(el('p','图中可核对：'+clue.visible.join('、')));
+  if(clue.visible&&clue.visible.length)block.append(el('p','图中可核对：'+clue.visible.join('、')));
   else if(clue.labelMatch)block.append(el('p','与填写的名称相符，植株身份仍需核对。'));
   if(clue.traits)block.append(el('p',clue.traits));
   if(clue.limits)block.append(el('p',clue.limits,'muted'));
-  if(clue.missing?.length)block.append(el('p','还需核对：'+clue.missing.join('、'),'muted'));
+  if(clue.missing&&clue.missing.length)block.append(el('p','还需核对：'+clue.missing.join('、'),'muted'));
   const links=el('div',undefined,'variety-links');
   for(const [label,url] of clue.sources||[]){
    const a=el('a',label);a.href=url;a.rel='noopener noreferrer';a.target='_blank';links.append(a);
@@ -252,10 +252,10 @@ function renderAnswer(answer,description,options){
  results.append(item);
  return item;
 }
-function answerDetails(answer,description,{threadId,turnId}){const section=el('article',undefined,'result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>(first?.probability||0);if(!uncertain&&answer.resolution?.rank==='species'&&first?.knowledge?.rank==='species'){
+function answerDetails(answer,description,{threadId,turnId}){const section=el('article',undefined,'result');if(description)section.append(el('p',description,'user-description'));section.append(el('span','观察结果 · 请继续核对','eyebrow'));const first=answer.candidates[0],uncertain=answer.otherProbability>((first&&first.probability)||0);if(!uncertain&&answer.resolution&&answer.resolution.rank==='species'&&first&&first.knowledge&&first.knowledge.rank==='species'){
  section.append(el('h2','最可能是'+first.displayName),el('p',answer.summary,'muted'));
  }else section.append(el('h2',uncertain?'目前无法确定。'+answer.summary:answer.summary));if(answer.resolution){const rank=identificationRanks[answer.resolution.rank];if(rank)section.append(el('p','当前判定层级：'+rank+'。'+answer.resolution.reason,'muted'))}appendNameReview(section,answer.nameReview);appendVarietyClues(section,answer.varietyClues);
- if(answer.archiveClues?.length){
+ if(answer.archiveClues&&answer.archiveClues.length){
   const panel=el('details',undefined,'observations');
   panel.append(el('summary','植藏分类线索'),el('p','以下学名来自植藏分类索引，并已在公开名录核对。请结合本轮照片判断。','muted'));
   const list=el('ul');
@@ -271,10 +271,10 @@ function answerDetails(answer,description,{threadId,turnId}){const section=el('a
  if(checkStatus)section.append(el('p',checkStatus,'muted'));
  if(threadId&&turnId){
   const actions=el('div',undefined,'result-ask-row');
-  actions.append(recordQuestionButton('植物知识拓展助手',{threadId,turnId,label:first?.displayName||first?.name}));
+  actions.append(recordQuestionButton('植物知识拓展助手',{threadId,turnId,label:first&&(first.displayName||first.name)}));
   section.append(actions);
  }
- for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');const label=candidate.displayName||candidate.name,latin=candidate.knowledge?.name||candidate.scientificName;name.append(el('h3',label),el('span',[latin===label?'':latin,candidate.rank].filter(Boolean).join(' · '),'scientific'));head.append(name,el('span',candidate.probability+'%','probability'));const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',label+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items]of [['为什么可能',candidate.evidence],['怎么区分',candidate.distinguish]]){const column=el('div');column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);
+ for(const [candidateIndex,candidate] of answer.candidates.entries()){const card=el('div',undefined,'candidate'),head=el('div',undefined,'candidate-head'),name=el('div');const label=candidate.displayName||candidate.name,latin=(candidate.knowledge&&candidate.knowledge.name)||candidate.scientificName;name.append(el('h3',label),el('span',[latin===label?'':latin,candidate.rank].filter(Boolean).join(' · '),'scientific'));head.append(name,el('span',candidate.probability+'%','probability'));const progress=el('progress');progress.max=100;progress.value=candidate.probability;progress.setAttribute('aria-label',label+'估计概率');const evidence=el('div',undefined,'evidence');for(const [title,items]of [['为什么可能',candidate.evidence],['怎么区分',candidate.distinguish]]){const column=el('div');column.append(el('h4',title));appendList(column,items);evidence.append(column)}card.append(head,progress);
  if(threadId&&turnId)card.append(recordQuestionButton('询问这株植物',{threadId,turnId,candidateIndex,label:label||candidate.scientificName}));if(candidate.description){const profile=el('div',undefined,'candidate-description');profile.append(el('h4','植物描述'),el('p',candidate.description),el('small','模型整理的典型特征'));card.append(profile)}card.append(candidateReference(candidate));if(candidate.taxonConflict)card.append(el('p','候选名称已按学名校正。原形态说明与名称冲突，请参考下方的名录资料。','muted'));else card.append(evidence);if(candidate.knowledge)card.append(candidateKnowledge(candidate.knowledge));section.append(card);candidateMaterials(candidate,card)}const other=el('div',undefined,'other');other.append(el('span','其他可能 / 证据不足'),el('strong',answer.otherProbability+'%'));section.append(other);const details=el('details',undefined,'observations');details.append(el('summary','查看本轮观察与待确认特征'));for(const [title,items]of [['照片中可见',answer.observations.visible],['用户描述',answer.observations.described],['待确认',answer.observations.uncertain]]){details.append(el('strong',title));appendList(details,items)}section.append(details);if(answer.followUp.length){const follow=el('div',undefined,'follow-up');follow.append(el('h3','下一步，拍清这些特征'));appendList(follow,answer.followUp);section.append(follow)}section.append(el('p','百分比是当前证据下的粗略估计，会随补充信息变化。','muted'));return section}
 async function openRecord(id){
  if(state.busy||!state.user)return;
@@ -301,7 +301,7 @@ async function history(){
  if(!viewingHistory||!state.user)return;
  const token=++historyRequest,owner=state.user;
  const data=await api('threads');
- if(token!==historyRequest||state.user?.id!==owner.id)return;
+ if(token!==historyRequest||!state.user||state.user.id!==owner.id)return;
  $('#history-clear').hidden=!data.threads.length;
  const list=$('#history-list');
  list.replaceChildren();
@@ -319,7 +319,7 @@ async function history(){
    const owner=state.user;if(!owner)return;remove.disabled=true;
    try{
     await api('threads/'+thread.id,{method:'DELETE'});
-    if(state.user?.id!==owner.id)return;
+    if(!state.user||state.user.id!==owner.id)return;
     if(state.openingRecord===thread.id){state.epoch++;state.openingRecord=null}
     if(state.threadId===thread.id){
      state.threadId='';
@@ -328,7 +328,7 @@ async function history(){
      notice('识别记录已删除。');
     }
     await history();
-   }catch(error){if(state.user?.id===owner.id)notice(error.message)}
+   }catch(error){if(state.user&&state.user.id===owner.id)notice(error.message)}
    finally{remove.disabled=state.busy}
   };
   row.append(open,recordQuestionButton('提问',{threadId:thread.id},'subtle record-ask'),remove);
@@ -341,14 +341,14 @@ $('#history-clear').onclick=async()=>{
  button.disabled=true;
  try{
   await api('threads',{method:'DELETE'});
-  if(state.user?.id!==owner.id)return;
+  if(!state.user||state.user.id!==owner.id)return;
   state.threadId='';
   state.openingRecord=null;
   resumeLink.hidden=true;
   $('#results').replaceChildren();
   notice('已清空识别记录。');
   await history();
- }catch(error){if(state.user?.id===owner.id)notice(error.message)}
+ }catch(error){if(state.user&&state.user.id===owner.id)notice(error.message)}
  finally{button.disabled=false}
 };
 async function chats(){
@@ -356,8 +356,9 @@ async function chats(){
  const token=++chatsRequest,owner=state.user,query=$('#chat-search').value.trim();
  const params=new URLSearchParams();
  if(query)params.set('q',query);
- const data=await api('chats'+(params.size?'?'+params:''));
- if(token!==chatsRequest||state.user?.id!==owner.id)return;
+ const queryString=params.toString();
+ const data=await api('chats'+(queryString?'?'+queryString:''));
+ if(token!==chatsRequest||!state.user||state.user.id!==owner.id)return;
  const list=$('#chats-list');
  list.replaceChildren();
  if(!data.chats.length){
@@ -382,10 +383,10 @@ async function chats(){
    const owner=state.user;if(!owner)return;remove.disabled=true;
    try{
     await api('chats/'+chat.id,{method:'DELETE'});
-    if(state.user?.id!==owner.id)return;
+    if(!state.user||state.user.id!==owner.id)return;
     notice('植物会话已删除。');
     await chats();
-   }catch(error){if(state.user?.id===owner.id)notice(error.message)}
+   }catch(error){if(state.user&&state.user.id===owner.id)notice(error.message)}
    finally{remove.disabled=state.busy}
   };
   row.append(open,ask,remove);
@@ -420,7 +421,7 @@ async function loadPage(){
  const id=pageUrl.searchParams.get('record')||'';
  if(/^[a-f0-9-]{36}$/.test(id)&&state.user&&!state.threadId)await openRecord(id);
 }
-$('#cancel').onclick=()=>{state.epoch++;state.controller?.abort();state.controller=null;setBusy(false);notice('已停止等待。已提交的请求仍可能产生模型用量。');session().catch(()=>{})};
+$('#cancel').onclick=()=>{state.epoch++;if(state.controller)state.controller.abort();state.controller=null;setBusy(false);notice('已停止等待。已提交的请求仍可能产生模型用量。');session().catch(()=>{})};
 function showPreviousResult(data){
  const existing=Array.from($('#results').querySelectorAll('.saved-result')).find(item=>item.dataset.turnId===data.turnId);
  const result=existing||renderAnswer(data.answer,data.description,{threadId:data.threadId,turnId:data.turnId});
@@ -481,7 +482,7 @@ $('#identify-form').onsubmit=async event=>{
   if($('#description').value===description)$('#description').value='';
   if($('#plantName').value===plantName)$('#plantName').value='';
   notice(multiple?'已识别 '+processed+' 张照片，结果已按批次保存。':'识别已更新。可补拍照片或填写新的特征继续核对。');
-  result?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
+  if(result&&result.scrollIntoView)result.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
  }catch(error){
   if(token===state.epoch){
    const message=error.name==='AbortError'?'已停止等待。':error.message;
@@ -494,7 +495,7 @@ $('#identify-form').onsubmit=async event=>{
 function resumePage(){loadPage().catch(error=>notice(error.message))}
 window.addEventListener('pagehide',event=>{
  if(event.persisted)document.body.hidden=true;
- state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;
+ state.epoch++;historyRequest++;chatsRequest++;if(state.controller)state.controller.abort();state.controller=null;state.openingRecord=null;
 });
 window.addEventListener('pageshow',async event=>{
  if(!event.persisted)return;

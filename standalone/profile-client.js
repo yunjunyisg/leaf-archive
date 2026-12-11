@@ -17,8 +17,8 @@ $('avatarFile').onchange=()=>action(async()=>{const file=$('avatarFile').files[0
  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d'),edge=Math.min(bitmap.width,bitmap.height);ctx.fillStyle='#eef3e7';ctx.fillRect(0,0,256,256);ctx.drawImage(bitmap,(bitmap.width-edge)/2,(bitmap.height-edge)/2,edge,edge,0,0,256,256);bitmap.close();const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.9));if(!blob)throw Error('图片处理失败');show(await api('/api/profile/avatar',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob}));$('avatarFile').value='';message('头像已保存。')});
 $('clearAvatar').onclick=()=>action(async()=>{show(await api('/api/profile/avatar',{method:'DELETE'}));message('已恢复默认头像。')});
 $('logout').onclick=()=>{if(confirm('退出当前账号？尚未保存的内容将丢失。'))action(async()=>{await api('/api/auth/logout',{method:'POST'});location.replace('/auth/local')})};
-function appAvailable(){return Boolean(window.leafApp?.quit||window.LeafDownloads?.postMessage)}
+function appAvailable(){return Boolean((window.leafApp&&window.leafApp.quit)||(window.LeafDownloads&&window.LeafDownloads.postMessage))}
 function updateApp(){const available=appAvailable();$('quitApp').hidden=!available;$('browserExitNote').hidden=available}
-$('quitApp').onclick=()=>{if(!confirm('退出植藏应用？当前账号会保持登录。'))return;if(window.leafApp?.quit)window.leafApp.quit();else window.LeafDownloads?.postMessage(JSON.stringify({type:'quit'}))};
+$('quitApp').onclick=()=>{if(!confirm('退出植藏应用？当前账号会保持登录。'))return;if(window.leafApp&&window.leafApp.quit)window.leafApp.quit();else if(window.LeafDownloads&&window.LeafDownloads.postMessage)window.LeafDownloads.postMessage(JSON.stringify({type:'quit'}))};
 updateApp();window.addEventListener('leaf-app-ready',updateApp);setTimeout(updateApp,500);
 api('/api/profile').then(show).catch(e=>message(e.message));

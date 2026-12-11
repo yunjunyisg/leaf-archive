@@ -21,7 +21,7 @@ function showImagePreview(image){
  const photo=$('imagePreviewPhoto'),status=$('imagePreviewStatus'),download=$('imagePreviewDownload');status.textContent='正在加载原图…';
  photo.onload=()=>{status.textContent=''};photo.onerror=()=>{status.textContent='图片暂时无法加载，请关闭后重试。'};photo.alt=image.alt;photo.src=image.getAttribute('src');
  $('imagePreviewCaption').textContent=image.dataset.previewCaption||'';
- const href=image.closest('figure')?.querySelector('a[download]')?.getAttribute('href');download.hidden=!href;if(href)download.href=href;else download.removeAttribute('href');
+ const fig=image.closest('figure'),dlLink=fig&&fig.querySelector('a[download]'),href=dlLink&&dlLink.getAttribute('href');download.hidden=!href;if(href)download.href=href;else download.removeAttribute('href');
  if(!$('adminImagePreview').open)$('adminImagePreview').showModal();
 }
 $('closeImagePreview').onclick=closeImagePreview;
@@ -50,7 +50,7 @@ async function manageUser(user,action){
  if(!confirm(question))return;
  if(!reset&&prompt('此操作会永久删除数据，请输入要注销的账号确认：')!==user.username)return;
  managing=true;
- try{const data=await api('/api/admin/users/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner:user.owner,username:user.username,confirmation:reset?'':'确认注销'})});mapEpoch++;mapController?.destroy();mapController=null;mapRecords=[];await Promise.all([users(),stats(),plants(),images()]);$('message').textContent=data.message}finally{managing=false}
+ try{const data=await api('/api/admin/users/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({owner:user.owner,username:user.username,confirmation:reset?'':'确认注销'})});mapEpoch++;if(mapController)mapController.destroy();mapController=null;mapRecords=[];await Promise.all([users(),stats(),plants(),images()]);$('message').textContent=data.message}finally{managing=false}
 }
 async function plants(){
  const attempt=++plantsEpoch,data=await api('/api/admin/plants?page='+plantPage+(owner?'&owner='+encodeURIComponent(owner):''));if(attempt!==plantsEpoch)return;
@@ -76,7 +76,7 @@ function setView(view,reload=false){
  if(view==='map'&&(!mapController||reload))loadMap().catch(showError);
 }
 async function loadMap(){
- const attempt=++mapEpoch,selectedOwner=mapOwner;mapController?.destroy();mapController=null;mapRecords=[];$('adminMapRoot').replaceChildren();
+ const attempt=++mapEpoch,selectedOwner=mapOwner;if(mapController)mapController.destroy();mapController=null;mapRecords=[];$('adminMapRoot').replaceChildren();
  $('adminMapTitle').textContent=selectedOwner?'用户 '+mapOwnerName+' 的植物产地地图':'全部用户植物产地地图';$('mapAllUsers').hidden=!selectedOwner;
  $('adminMapStatus').textContent='正在加载用户植物产地…';
  try{

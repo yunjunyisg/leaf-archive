@@ -2,9 +2,9 @@ const $=selector=>document.querySelector(selector);
 window.addEventListener('pagehide',event=>{if(event.persisted)document.body.hidden=true});
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 fetch('/plant-id/api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
- if(!data?.user)return;
+ if(!data||!data.user)return;
  const avatar=$('#rail-avatar'),name=$('#rail-account-name'),account=$('#account');
- if(avatar)avatar.textContent=Array.from(data.user.username)[0]?.toUpperCase()||'植';
+ if(avatar){const ch=Array.from(data.user.username)[0];avatar.textContent=ch?ch.toUpperCase():'植'}
  if(name)name.textContent=data.user.username;
  if(account)account.textContent=data.user.username;
 }).catch(()=>{});
@@ -68,7 +68,7 @@ if(addLink)addLink.onclick=()=>{
  const row=createLinkRow('');
  linkList.append(row);
  updateLinkControls();
- row.querySelector('input')?.focus();
+ const linkInput=row.querySelector('input');if(linkInput)linkInput.focus();
 };
 
 function el(tag,value,className){
@@ -85,7 +85,7 @@ async function api(query='',options,resource='materials'){
  }
  if(!response.ok){
   const data=await response.json().catch(()=>null);
-  throw Object.assign(Error(data?.error||'请求未完成，请重试'),{status:response.status});
+  throw Object.assign(Error((data&&data.error)||'请求未完成，请重试'),{status:response.status});
  }
  return response.json();
 }
@@ -100,14 +100,14 @@ function sourceLabel(url){
 function itemCard(item){
  const row=el('article',undefined,'material-entry');
  row.append(el('h3',item.title));
- const names=[['中文正式名',item.chineseName],['别名',item.aliases?.join('、')],['拉丁／英文名',item.latinName]];
+ const names=[['中文正式名',item.chineseName],['别名',item.aliases&&item.aliases.join('、')],['拉丁／英文名',item.latinName]];
  if(names.some(([,name])=>name)){
   for(const [label,name] of names)if(name)row.append(el('p',label+'：'+name,'muted'));
  }else row.append(el('p',item.taxon,'muted'));
  if(item.note)row.append(el('p',item.note));
  if(item.attachments.length)row.append(el('p','附件 '+item.attachments.length+' 份','muted'));
  const controls=el('div',undefined,'variety-links');
- const itemLinks=item.links?.length?item.links:(item.link?[item.link]:[]);
+ const itemLinks=item.links&&item.links.length?item.links:(item.link?[item.link]:[]);
  itemLinks.forEach((url,index)=>controls.append(materialLink(itemLinks.length>1?'来源链接 '+(index+1):'来源链接',url)));
  const edit=el('button','编辑','subtle');
  edit.type='button';edit.setAttribute('aria-label','编辑 '+item.title);
@@ -173,7 +173,7 @@ function beginEdit(item){
  form.elements.latinName.value=item.latinName||(form.elements.chineseName.value?'':legacyName);
  form.elements.aliases.value=item.aliases.join('、');
  for(const name of ['title','note','sourceKind','sourceDetail'])form.elements[name].value=item[name];
- setManualLinks(item.links?.length?item.links:(item.link?[item.link]:[]));
+ setManualLinks(item.links&&item.links.length?item.links:(item.link?[item.link]:[]));
  for(const file of item.attachments){
   const row=el('div',undefined,'material-edit-attachment');
   const label=el('label'),remove=el('input');
@@ -445,9 +445,9 @@ function submissionReviewCard(item){
   if(linkRows.children.length>=maxManualLinks)return;
   const row=submissionReviewLinkRow('',linkRows);
   linkRows.append(row);
-  row.querySelector('input')?.focus();
+  const linkInput=row.querySelector('input');if(linkInput)linkInput.focus();
  };
- const initialLinks=item.links?.length?item.links:(item.link?[item.link]:['']);
+ const initialLinks=item.links&&item.links.length?item.links:(item.link?[item.link]:['']);
  for(const url of initialLinks)linkRows.append(submissionReviewLinkRow(url||'',linkRows));
  linksHead.append(el('span','来源链接'),addBtn);
  linksBox.append(linksHead,linkRows);
@@ -460,7 +460,7 @@ function submissionReviewCard(item){
   linksBox,
   fieldBlock('资料正文或摘录',noteInput),
  );
- if(item.attachments?.length){
+ if(item.attachments&&item.attachments.length){
   const filesWrap=el('div',undefined,'field');
   filesWrap.append(el('span','已有附件（勾选可移除）'));
   for(const file of item.attachments){

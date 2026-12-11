@@ -3,7 +3,7 @@ import {classificationWriteDatabase} from './taxonomy-labels.mjs';
 import {globalBoundaryRoutes} from './global-boundaries.mjs';
 import {taxonomyRoutes} from './taxonomy.mjs';
 import {profileRoutes} from './profile.mjs';
-import {withAccountUi,accountUiClient} from './account-ui.mjs';
+import {withAccountUi,accountUiClient,compatClient} from './account-ui.mjs';
 import {accountDeletionRoutes,cleanupDeletedObjects} from './account-deletion.mjs';
 import {withFilingFooter} from './filing.mjs';
 import {sessionAccount,isAdmin,recordActivity,accountSecurity} from './access.mjs';
@@ -32,6 +32,7 @@ export function createApp({dataDirectory,origin,env={}}){
   const htmlPage=response=>withFilingFooter(response,headers.get('User-Agent')||'');
   if(url.pathname==='/healthz')return Response.json({status:'ok'},{headers:{'Cache-Control':'no-store'}});
   if(!['GET','HEAD','OPTIONS'].includes(request.method)&&request.headers.get('Origin')!==site.origin)return new Response('请求来源无效',{status:403});
+  if(url.pathname==='/compat.js')return new Response(request.method==='HEAD'?null:compatClient,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}});
   if(url.pathname==='/account-ui.js')return new Response(accountUiClient,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}});
   if(['GET','HEAD'].includes(request.method)){
    const publicHeaders={'Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'};

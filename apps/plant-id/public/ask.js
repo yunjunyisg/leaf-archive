@@ -19,7 +19,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   if(next)scroller.scrollTop=0;
  }
  function resizeChat(){
-  if(viewport?.scale!==1)return;
+  if(!viewport||viewport.scale!==1)return;
   dialog.style.setProperty('--ask-viewport',viewport.height+'px');
   dialog.style.setProperty('--ask-offset',viewport.offsetTop+'px');
  }
@@ -135,7 +135,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
  saveNote.onclick=()=>{if(note.value.trim())void manageMemory('POST')};
 
  function appendSources(entry,sources){
-  if(!sources?.length)return;
+  if(!sources||!sources.length)return;
   const details=document.createElement('details'),summary=document.createElement('summary'),list=document.createElement('ul');
   summary.textContent='参考资料';
   for(const source of sources){
@@ -146,7 +146,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   details.append(summary,list);entry.append(details);
  }
  async function renderSavedMessages(items,selection){
-  if(!items?.length)return;
+  if(!items||!items.length)return;
   const pairs=[];
   let pendingQuestion='';
   for(const item of items){
@@ -156,12 +156,12 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
     continue;
    }
    const entry=message('植物知识拓展助手',item.content);
-   if(item.meta?.images?.length){
+   if(item.meta&&item.meta.images&&item.meta.images.length){
     const gallery=await loadImages(item.meta.images);
     if(record!==selection)return;
     if(gallery.children.length)entry.append(gallery);
    }
-   appendSources(entry,item.meta?.sources);
+   appendSources(entry,item.meta&&item.meta.sources);
    if(pendingQuestion){
     pairs.push({question:pendingQuestion,answer:String(item.content||'').slice(0,3000)});
     pendingQuestion='';
@@ -190,12 +190,14 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   finally{if(chatPending===controller)chatPending=null;updateProvider()}
  }
  function close(){
-  pending?.abort();
-  memoryPending?.abort();
-  chatPending?.abort();
+  if(pending)pending.abort();
+  if(memoryPending)memoryPending.abort();
+  if(chatPending)chatPending.abort();
   pending=memoryPending=chatPending=null;
-  viewport?.removeEventListener('resize',resizeChat);
-  viewport?.removeEventListener('scroll',resizeChat);
+  if(viewport){
+   viewport.removeEventListener('resize',resizeChat);
+   viewport.removeEventListener('scroll',resizeChat);
+  }
   if(dialog.open)dialog.close();
   key.value=question.value=note.value='';
   share.checked=false;
@@ -228,8 +230,10 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   messages.hidden=quick.hidden=library;
   dialog.showModal();
   resizeChat();
-  viewport?.addEventListener('resize',resizeChat);
-  viewport?.addEventListener('scroll',resizeChat);
+  if(viewport){
+   viewport.addEventListener('resize',resizeChat);
+   viewport.addEventListener('scroll',resizeChat);
+  }
   scroller.scrollTop=0;
  }
  function open({threadId,turnId,candidateIndex,label}){
@@ -317,7 +321,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   const choice=choices.get(provider.value),input=question.value.trim(),imagesOnly=wantsImages(input);
-  if((!record?.threadId&&!record?.chatId)||(!choice&&!imagesOnly)||pending||(!record.turnId&&!record.chatId&&memoryPending))return;
+  if((!record||(!record.threadId&&!record.chatId))||(!choice&&!imagesOnly)||pending||(!record.turnId&&!record.chatId&&memoryPending))return;
   if(!input)return question.focus();
   const submitted=!imagesOnly&&(!savedProviders.has(choice.id)||editing);
   if(submitted&&!/^[!-~]{8,512}$/.test(key.value.trim())){
@@ -350,9 +354,9 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
     key.value='';
     editing=false;
    }
-   const gallery=reply.images?.length?await loadImages(reply.images):null;
+   const gallery=reply.images&&reply.images.length?await loadImages(reply.images):null;
    if(pending!==current)return;
-   const count=gallery?.children.length||0;
+   const count=gallery?gallery.children.length:0;
    const text=imagesOnly?(count?'找到 '+count+' 张可查看的植物参考图。':'暂时没有可在对话中展示的植物参考图。'):reply.text;
    const entry=message('植物知识拓展助手',text);
    if(count)entry.append(gallery);
@@ -361,7 +365,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    while(messages.children.length>41)messages.children[1].remove();
    notify(reply.truncated?'回答达到长度上限，可以继续追问。':'');
    scrollToReply();
-   onChatUpdated?.();
+   if(onChatUpdated)onChatUpdated();
   }catch(error){
    if(pending!==current)return;
    userMessage.remove();

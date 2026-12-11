@@ -5,7 +5,7 @@ function applyRoleNav(user,isLibraryAdmin){
  for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);
  for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
  const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
- if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';
+ if(railAvatar){var ch=user&&Array.from(user.username)[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}
  if(railName)railName.textContent=user?user.username:'未登录';
  if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号';
 }
@@ -59,27 +59,29 @@ function renderAccount(data){
  $('#account').textContent=data.user.username;
  $('#account-guest').hidden=true;
  $('#account-profile').hidden=false;
- $('#avatar-initial').textContent=Array.from(data.user.username)[0]?.toUpperCase()||'植';
+ var avatarChar=Array.from(data.user.username)[0];
+ $('#avatar-initial').textContent=avatarChar?avatarChar.toUpperCase():'植';
  $('#account-username').textContent=data.user.username;
  $('#account-role').hidden=false;
  $('#account-role').textContent=data.isLibraryAdmin?'资料库管理员':'普通账号';
  $('#account-created').textContent=data.created?'注册时间：'+new Date(data.created).toLocaleString('zh-CN'):'';
  const s=data.summary||{};
+ const num=v=>v==null?0:v;
  if(data.isLibraryAdmin){
   $('#user-summary').hidden=true;
   $('#admin-summary').hidden=false;
-  $('#stat-materials').textContent=(s.materialCount??0)+' 份';
-  $('#stat-pending-submissions').textContent=(s.pendingSubmissions??0)+' 份';
-  $('#stat-pending-edits').textContent=(s.pendingEdits??0)+' 条';
-  $('#admin-summary-note').textContent=`个人识别记录 ${s.threadCount??0} 条 · 植物会话 ${s.chatCount??0} 个 · 观察记忆 ${s.observationCount??0} 条 · 已保存问答密钥 ${s.savedAskProvidersCount??0} 个。`;
+  $('#stat-materials').textContent=num(s.materialCount)+' 份';
+  $('#stat-pending-submissions').textContent=num(s.pendingSubmissions)+' 份';
+  $('#stat-pending-edits').textContent=num(s.pendingEdits)+' 条';
+  $('#admin-summary-note').textContent=`个人识别记录 ${num(s.threadCount)} 条 · 植物会话 ${num(s.chatCount)} 个 · 观察记忆 ${num(s.observationCount)} 条 · 已保存问答密钥 ${num(s.savedAskProvidersCount)} 个。`;
  }else{
   $('#admin-summary').hidden=true;
   $('#user-summary').hidden=false;
-  $('#stat-threads').textContent=(s.threadCount??0)+' 条';
-  $('#stat-chats').textContent=(s.chatCount??0)+' 个';
+  $('#stat-threads').textContent=num(s.threadCount)+' 条';
+  $('#stat-chats').textContent=num(s.chatCount)+' 个';
   const sub=s.submissions||{};
-  $('#stat-submissions').textContent=(sub.total??0)+' 份';
-  $('#user-summary-note').textContent=`待审核 ${sub.pending??0} 份 · 已通过 ${sub.approved??0} 份 · 未通过 ${sub.rejected??0} 份 · 观察记忆 ${s.observationCount??0} 条 · 已保存问答密钥 ${s.savedAskProvidersCount??0} 个。`;
+  $('#stat-submissions').textContent=num(sub.total)+' 份';
+  $('#user-summary-note').textContent=`待审核 ${num(sub.pending)} 份 · 已通过 ${num(sub.approved)} 份 · 未通过 ${num(sub.rejected)} 份 · 观察记忆 ${num(s.observationCount)} 条 · 已保存问答密钥 ${num(s.savedAskProvidersCount)} 个。`;
  }
 }
 
@@ -100,7 +102,7 @@ async function loadAccount(){
 
 $('#account').onclick=()=>{
  if(!state.user)return showAuth();
- $('#account-profile')?.scrollIntoView({behavior:'smooth',block:'start'});
+ const profileEl=$('#account-profile');if(profileEl&&profileEl.scrollIntoView)profileEl.scrollIntoView({behavior:'smooth',block:'start'});
 };
 $('#account-login').onclick=showAuth;
 $('#auth-close').onclick=()=>$('#auth').close();
@@ -141,7 +143,7 @@ $('#logout').onclick=async()=>{
 };
 
 function appAvailable(){
- return Boolean(window.PlantIdApp?.postMessage||window.plantIdApp?.quit||window.leafApp?.quit||window.LeafDownloads?.postMessage);
+ return Boolean((window.PlantIdApp&&window.PlantIdApp.postMessage)||(window.plantIdApp&&window.plantIdApp.quit)||(window.leafApp&&window.leafApp.quit)||(window.LeafDownloads&&window.LeafDownloads.postMessage));
 }
 function updateApp(){
  const available=appAvailable();
@@ -150,10 +152,10 @@ function updateApp(){
 }
 $('#quitApp').onclick=()=>{
  if(!confirm('退出识植助手应用？当前账号会保持登录。'))return;
- if(window.PlantIdApp?.postMessage)window.PlantIdApp.postMessage('quit');
- else if(window.plantIdApp?.quit)window.plantIdApp.quit();
- else if(window.leafApp?.quit)window.leafApp.quit();
- else window.LeafDownloads?.postMessage(JSON.stringify({type:'quit'}));
+ if(window.PlantIdApp&&window.PlantIdApp.postMessage)window.PlantIdApp.postMessage('quit');
+ else if(window.plantIdApp&&window.plantIdApp.quit)window.plantIdApp.quit();
+ else if(window.leafApp&&window.leafApp.quit)window.leafApp.quit();
+ else if(window.LeafDownloads&&window.LeafDownloads.postMessage)window.LeafDownloads.postMessage(JSON.stringify({type:'quit'}));
 };
 updateApp();
 window.addEventListener('leaf-app-ready',updateApp);

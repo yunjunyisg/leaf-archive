@@ -7,7 +7,7 @@ await fs.copyFile('.openai/hosting.json','dist/.openai/hosting.json');await fs.c
 await fs.rm('dist/server/assets',{recursive:true,force:true});await fs.mkdir('dist/server/assets');
 const assets={};
 async function binary(bytes,extension){const sha256=createHash('sha256').update(bytes).digest('hex'),file=sha256+'.'+extension;if(!assets[file]){assets[file]={sha256,size:bytes.length};await fs.writeFile('dist/server/assets/'+file,bytes)}return {file,sha256}}
-const mapBuild=await build({entryPoints:['public/origin-map.js'],bundle:true,format:'esm',platform:'browser',target:'es2022',charset:'utf8',minify:true,write:false});
+const mapBuild=await build({entryPoints:['public/origin-map.js'],bundle:true,format:'esm',platform:'browser',target:'es2018',charset:'utf8',minify:true,write:false});
 function clientPlugin(native){return {name:'client-script',setup(b){
  if(native){
   b.onResolve({filter:/public-assets\.js$/},()=>({path:new URL('../standalone/native-assets.mjs',import.meta.url).pathname}));
@@ -21,12 +21,12 @@ function clientPlugin(native){return {name:'client-script',setup(b){
   return {contents:'export default '+JSON.stringify(encoded),loader:'js'};
  });
  b.onResolve({filter:/\?raw$/},a=>({path:new URL('../'+a.path.replace(/^\.\.\//,'').replace(/\?raw$/,''),import.meta.url).pathname,namespace:'raw'}));
- b.onLoad({filter:/.*/,namespace:'raw'},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2022',charset:'utf8'})).code,loader:'text'}));
+ b.onLoad({filter:/.*/,namespace:'raw'},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2018',charset:'utf8'})).code,loader:'text'}));
  b.onLoad({filter:/public\/origin-map\.js$/},()=>({contents:mapBuild.outputFiles[0].text,loader:'text'}));
  b.onLoad({filter:/public\/.*\.css$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'css',minify:true})).code,loader:'text'}));
- b.onLoad({filter:/public\/(app|sw)\.js$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2022',charset:'utf8'})).code,loader:'text'}));
+ b.onLoad({filter:/public\/(app|sw)\.js$/},async a=>({contents:(await transform(await fs.readFile(a.path,'utf8'),{loader:'js',minify:true,target:'es2018',charset:'utf8'})).code,loader:'text'}));
 }}}
 const common={entryPoints:['worker/index.js'],bundle:true,minify:true,format:'esm',charset:'utf8',loader:{'.gz':'dataurl','.txt':'text','.html':'text','.css':'text','.png':'dataurl','.webp':'dataurl','.ico':'dataurl','.zip':'dataurl'}};
-await build({...common,platform:'browser',target:'es2022',plugins:[clientPlugin(false)],outfile:'dist/worker/index.js'});
+await build({...common,platform:'browser',target:'es2018',plugins:[clientPlugin(false)],outfile:'dist/worker/index.js'});
 await build({...common,platform:'node',target:'node24',plugins:[clientPlugin(true)],outfile:'dist/server/index.js'});
 await fs.writeFile('dist/server/assets/manifest.json',JSON.stringify({entrySha256:createHash('sha256').update(await fs.readFile('dist/server/index.js')).digest('hex'),files:assets},null,2)+'\n');
