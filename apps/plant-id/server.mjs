@@ -386,7 +386,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    }
    if(!recordId(id)||!['approve','reject'].includes(decision))throw fail('审核操作无效');
    authorizeLibrary();
-   return json({ok:true,...await materials.reviewSubmission(id,user.id,{decision,rejectReason,form,edited})});
+   return json({ok:true,...await materials.reviewSubmission(id,user.id,authorizeLibrary,{decision,rejectReason,form,edited})});
   }
   if(path==='api/admin/source-catalog'){
    authorizeLibrary();

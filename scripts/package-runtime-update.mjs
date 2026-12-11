@@ -5,7 +5,8 @@ const withCore=process.argv.includes('--with-core'),reuseBoundaries=process.argv
 try{
  await cp('standalone',path.join(temp,'standalone'),{recursive:true});if(reuseBoundaries){const catalogBytes=await readFile('data/boundaries/global/catalog.json'),catalog=JSON.parse(catalogBytes),files={'catalog.json':createHash('sha256').update(catalogBytes).digest('hex')};for(const [code,levels] of Object.entries(catalog.countries))for(const [level,value] of Object.entries(levels))files[code+'-'+level+'.json.gz']=value.sha256;await writeFile(path.join(temp,'required-boundaries.json'),JSON.stringify({files})+'\n')}else await cp('data/boundaries/global',path.join(temp,'standalone/boundary-data'),{recursive:true});await mkdir(path.join(temp,'deploy'));
  if(withCore){await mkdir(path.join(temp,'dist'),{recursive:true});await cp('dist/server',path.join(temp,'dist/server'),{recursive:true})}
- await cp('deploy/apply-standalone-update.sh',path.join(temp,'deploy/apply-standalone-update.sh'));
+ const installer=await readFile('deploy/apply-standalone-update.sh','utf8');
+ await writeFile(path.join(temp,'deploy/apply-standalone-update.sh'),installer.replace(/\r\n/g,'\n'));
  await cp('deploy/nginx-location.conf',path.join(temp,'deploy/nginx-location.conf'));
  // Compatibility entry for an older registration-only installation command.
  await writeFile(path.join(temp,'apply-registration.sh'),'#!/usr/bin/env bash\nset -e\nroot=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)\nbash "$root/deploy/apply-standalone-update.sh"\n');

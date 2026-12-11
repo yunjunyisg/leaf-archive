@@ -361,12 +361,14 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   typingBubble.append(typingTitle,typingBody);
   messages.append(typingBubble);
   showNextTypingPlant();
-  const typingTimer=reducedMotion?null:setInterval(showNextTypingPlant,4600);
+  const typingTimer=reducedMotion?null:setInterval(showNextTypingPlant,1550);
   function stopTyping(){
    typingStopped=true;
    if(typingTimer)clearInterval(typingTimer);
+   current.signal.removeEventListener('abort',stopTyping);
    typingBubble.remove();
   }
+  current.signal.addEventListener('abort',stopTyping,{once:true});
   quick.hidden=true;
   question.value='';
   setPanel(null);

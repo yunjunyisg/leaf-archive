@@ -449,7 +449,7 @@ input:not([type=checkbox]):not(.visually-hidden),textarea{
  transform:translate(-50%,-46%) scale(.84);
  filter:drop-shadow(0 3px 6px rgba(34,43,37,.14));
  pointer-events:none;
- animation:plant-twinkle 4.6s cubic-bezier(.35,0,.25,1) forwards;
+ animation:plant-twinkle 1.55s cubic-bezier(.35,0,.25,1) forwards;
 }
 
 @media(max-width:760px){

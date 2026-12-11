@@ -103,4 +103,6 @@ for(const [id,change,fn] of [['usersPrev',()=>userPage--,users],['usersNext',()=
 $('clearOwner').onclick=()=>{owner='';ownerName='';plantPage=1;imagePage=1;Promise.all([plants(),images()]).catch(showError)};
 $('closeDetail').onclick=()=>{detailEpoch++;$('detail').close();$('detailPhotos').replaceChildren()};
 $('logout').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST'});closeImagePreview();location.href='/auth/local'}catch(e){showError(e)}};
+window.addEventListener('pagehide',event=>{if(event.persisted)document.body.hidden=true});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 refresh();

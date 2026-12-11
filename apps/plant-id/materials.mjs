@@ -560,12 +560,13 @@ export function createMaterials(sql,now){
    const rows=pendingSubmissions.all(offset);
    return {items:rows.slice(0,30).map(exposeSubmission),more:rows.length>30};
   },
-  async reviewSubmission(id,reviewerId,{decision,rejectReason='',form=null,edited=null}={}){
+  async reviewSubmission(id,reviewerId,authorize,{decision,rejectReason='',form=null,edited=null}={}){
    if(!['approve','reject'].includes(decision))throw fail('审核操作无效');
    const formFields=decision==='approve'&&form?readMaterial(form):null;
    if(formFields?.sourceKind)throw fail('普通用户资料不支持设置为书籍');
    const removals=decision==='approve'?parseRemovals(form?form.getAll('removeAttachment'):(Array.isArray(edited?.removeAttachment)?edited.removeAttachment:[])):new Set();
    const addedFiles=decision==='approve'&&form?await readAttachments(form):[];
+   authorize();
    return atomic(()=>{
     const row=findSubmission.get(id);
     if(!row)throw fail('投稿资料不存在',404);

@@ -3,6 +3,7 @@ import {createPlantId,listen} from '../server.mjs';import {modelConfiguration,va
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createReferences} from '../references.mjs';
+import {createMaterials} from '../materials.mjs';
 import {enrichIdentification,findKnowledge,reviewPlantNames} from '../knowledge.mjs';
 const origin='https://gloriouscarnivorousplants.top',answer={summary:'可能是蒲公英属，需要核对叶片。',observations:{visible:['黄色头状花序'],described:[],uncertain:['叶片未拍清']},candidates:[{name:'蒲公英属',scientificName:'Taraxacum',rank:'属',probability:65,evidence:['黄色花序'],distinguish:['核对叶片和总苞']}],otherProbability:35,followUp:['补拍基生叶与总苞的近照']},image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lXcAAAAASUVORK5CYII=','base64');
 async function fixture(overrides={}){const directory=await mkdtemp(os.tmpdir()+'/plant-id-test-'),calls=[],env={PLANT_ID_API_KEY:'test-only-not-a-real-key',...overrides.env};let time=Date.now();const app=createPlantId({dataDirectory:directory,origin,env,dshAnswer:overrides.dshAnswer,materialSourceReader:overrides.materialSourceReader,bookDownloader:overrides.bookDownloader,referenceFetch:overrides.referenceFetch,now:()=>time,fetchImpl:overrides.fetchImpl||(async(url,options)=>{calls.push({url,options,body:JSON.parse(options.body)});return Response.json({choices:[{message:{content:JSON.stringify(answer)}}]})})});const f={app,directory,calls,async request(path,{method='GET',cookie,body,headers={}}={}){return app.fetch(new Request(origin+'/plant-id/'+path,{method,headers:{Origin:origin,...(cookie?{Cookie:cookie}:{}),...headers},...(body?{body}: {})}))},async register(name='first_user'){const r=await this.request('api/register',{method:'POST',body:JSON.stringify({username:name,password:'test-password-123'}),headers:{'Content-Type':'application/json'}});assert.equal(r.status,200);return {cookie:r.headers.get('Set-Cookie').split(';')[0],user:(await r.json()).user}},form({threadId='',text='在成都拍摄',plantName='',images=[image],consent='yes'}={}){const form=new FormData();form.set('text',text);if(plantName)form.set('plantName',plantName);form.set('consent',consent);if(threadId)form.set('threadId',threadId);for(const bytes of images)form.append('images',new Blob([bytes],{type:'image/png'}),'leaf.png');return form},advance(ms){time+=ms},async close(){app.close();await rm(directory,{recursive:true,force:true})}};return f}
@@ -1278,7 +1279,10 @@ test('account page and role-differentiated sidebar separate admin and regular us
   assert.match(adminHtml,/href="\/plant-id\/account"/);
   assert.doesNotMatch(adminHtml,/href="\/plant-id\/contribute"/);
 
-  const userAccount=await(await f.request('api/account',{cookie:user.cookie})).json();
+  const accountResponse=await f.request('api/account?owner='+admin.user.id,{cookie:user.cookie});
+  assert.equal(accountResponse.headers.get('Cache-Control'),'private, no-store');
+  const userAccount=await accountResponse.json();
+  assert.equal(userAccount.user.id,user.user.id);
   assert.equal(userAccount.isLibraryAdmin,false);
   assert.deepEqual(userAccount.summary.submissions,{total:0,pending:0,approved:0,rejected:0});
 
@@ -1287,8 +1291,35 @@ test('account page and role-differentiated sidebar separate admin and regular us
   assert.equal(typeof adminAccount.summary.materialCount,'number');
   assert.equal(typeof adminAccount.summary.pendingSubmissions,'number');
   assert.equal(typeof adminAccount.summary.pendingEdits,'number');
+  assert.equal((await f.request('api/logout',{method:'POST',cookie:user.cookie,headers:{Origin:'https://another.example'}})).status,403);
+  assert.equal((await f.request('api/account',{cookie:user.cookie})).status,200);
   assert.equal((await f.request('api/logout',{method:'POST',cookie:user.cookie})).status,200);
   assert.equal((await f.request('api/account',{cookie:user.cookie})).status,401);
   assert.equal((await f.request('api/submissions',{cookie:user.cookie})).status,401);
+ }finally{await f.close()}
+});
+
+test('submission approval performs the session check before writing review changes',async()=>{
+ const f=await fixture();
+ try{
+  const reviewer=await f.register('library_reviewer'),contributor=await f.register('review_contributor');
+  const form=new FormData();
+  form.set('latinName','Drosera ordensis');
+  form.set('title','植物资料');
+  form.set('note','观察记录');
+  const submitted=await f.request('api/submissions',{method:'POST',cookie:contributor.cookie,body:form});
+  assert.equal(submitted.status,201);
+  const {id}=await submitted.json();
+  form.set('attachment',new File(['Plant notes'],'notes.txt',{type:'text/plain'}));
+  const materials=createMaterials(f.app.sql,Date.now);
+  const expired=Object.assign(new Error('登录已失效'),{status:401});
+  await assert.rejects(
+   materials.reviewSubmission(id,reviewer.user.id,()=>{throw expired},{decision:'approve',form}),
+   {status:401},
+  );
+  const {items}=await (await f.request('api/submissions',{cookie:contributor.cookie})).json();
+  assert.equal(items[0].status,'pending');
+  assert.equal(items[0].attachments.length,0);
+  assert.equal(f.app.sql.prepare('SELECT COUNT(*) AS count FROM library_materials').get().count,0);
  }finally{await f.close()}
 });

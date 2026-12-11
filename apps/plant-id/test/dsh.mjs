@@ -189,7 +189,9 @@ test('a saved question key survives reloads, is scoped to account and provider, 
   assert.equal((await(await ask({apiKey:first,rememberKey:true})).json()).savedKey,true);
   const {sealed}=f.app.sql.prepare('SELECT sealed FROM ask_credentials').get();
   assert.ok(!Buffer.from(sealed).includes(Buffer.from(first)));
-  assert.equal((await stat(join(f.dir,'ask-credentials.key'))).mode&0o777,0o600);
+  const keyFile=await stat(join(f.dir,'ask-credentials.key'));
+  assert.ok(keyFile.isFile());
+  if(process.platform!=='win32')assert.equal(keyFile.mode&0o777,0o600);
 
   f.restart();
   const metadata=await session(cookie);
