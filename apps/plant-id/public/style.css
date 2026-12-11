@@ -440,6 +440,17 @@ input:not([type=checkbox]):not(.visually-hidden),textarea{
 }
 .twinkle-caption strong{display:block;font-size:14.5px;color:var(--green)}
 .twinkle-caption small{display:block;font-size:12.5px;color:var(--muted);margin-top:3px}
+.ask-typing-plant{
+ display:inline-block;position:relative;width:28px;height:28px;
+ margin-left:7px;vertical-align:middle;
+}
+.ask-typing-icon{
+ position:absolute;left:50%;top:50%;width:28px;height:28px;object-fit:contain;opacity:0;
+ transform:translate(-50%,-46%) scale(.84);
+ filter:drop-shadow(0 3px 6px rgba(34,43,37,.14));
+ pointer-events:none;
+ animation:plant-twinkle 4.6s cubic-bezier(.35,0,.25,1) forwards;
+}
 
 @media(max-width:760px){
  .id-app{padding-bottom:70px}
@@ -451,5 +462,5 @@ input:not([type=checkbox]):not(.visually-hidden),textarea{
  .id-mobile-nav .id-nav-item[aria-current=page]{background:rgba(62,107,72,.11);color:var(--green)}
 }
 @media(prefers-reduced-motion:reduce){
- .twinkle-icon{animation:none!important;opacity:.92;transform:translate(-50%,-50%) scale(1)}
+ .twinkle-icon,.ask-typing-icon{animation:none!important;opacity:.92;transform:translate(-50%,-50%) scale(1)}
 }

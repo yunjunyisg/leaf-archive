@@ -334,19 +334,39 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   const current=new AbortController();
   pending=current;
   const userMessage=message('你',input,true);
+  const typingIcons=[0,5,14,18,21,31,42,54,63,72,77,84].map(n=>'/plant-id/waiting-icons/plant-'+n+'.webp');
   const typingBubble=document.createElement('article');
   typingBubble.className='ask-message ask-typing';
   const typingTitle=document.createElement('strong');
   typingTitle.textContent='植物知识拓展助手';
   const typingBody=document.createElement('p');
   typingBody.textContent=imagesOnly?'正在挑选可供对比的参考图片':'正在翻阅植物资料并整理思路';
-  const dots=document.createElement('span');
-  dots.className='ask-typing-dots';
-  dots.setAttribute('aria-hidden','true');
-  dots.innerHTML='<span></span><span></span><span></span>';
-  typingBody.append(dots);
+  const plantSlot=document.createElement('span');
+  plantSlot.className='ask-typing-plant';
+  plantSlot.setAttribute('aria-hidden','true');
+  let typingStopped=false,typingIdx=Math.floor(Math.random()*typingIcons.length);
+  const reducedMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function showNextTypingPlant(){
+   if(typingStopped||!plantSlot.isConnected)return;
+   const src=typingIcons[typingIdx%typingIcons.length];
+   typingIdx+=1+Math.floor(Math.random()*3);
+   const img=document.createElement('img');
+   img.className='ask-typing-icon';
+   img.src=src;
+   img.alt='';
+   img.style.setProperty('--rot',((Math.random()-.5)*12).toFixed(1)+'deg');
+   plantSlot.replaceChildren(img);
+  }
+  typingBody.append(plantSlot);
   typingBubble.append(typingTitle,typingBody);
   messages.append(typingBubble);
+  showNextTypingPlant();
+  const typingTimer=reducedMotion?null:setInterval(showNextTypingPlant,4600);
+  function stopTyping(){
+   typingStopped=true;
+   if(typingTimer)clearInterval(typingTimer);
+   typingBubble.remove();
+  }
   quick.hidden=true;
   question.value='';
   setPanel(null);
@@ -369,7 +389,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    }
    const gallery=reply.images&&reply.images.length?await loadImages(reply.images):null;
    if(pending!==current)return;
-   typingBubble.remove();
+   stopTyping();
    const count=gallery?gallery.children.length:0;
    const text=imagesOnly?(count?'找到 '+count+' 张可查看的植物参考图。':'暂时没有可在对话中展示的植物参考图。'):reply.text;
    const entry=message('植物知识拓展助手',text);
@@ -381,7 +401,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    scrollToReply();
    if(onChatUpdated)onChatUpdated();
   }catch(error){
-   typingBubble.remove();
+   stopTyping();
    if(pending!==current)return;
    userMessage.remove();
    question.value=input;
@@ -393,7 +413,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
    }
    notify(error.message);
   }finally{
-   typingBubble.remove();
+   stopTyping();
    if(pending===current){pending=null;updateProvider()}
   }
  });

@@ -26,6 +26,7 @@ Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。
   - **植藏（`standalone/ui.css`、`public/style.css`、`public/app.js`）**：全面改为阳光棉纸流动底色与柔和光晕，去掉厚重单色块侧边栏拼接，桌面端改为通透漂浮顶栏、手机端改为轻盈浅色底栏（保留既有 `✳` 品牌标识与账号/角色隔离）；顶部横幅展示当日日期问候与手绘植物陪伴图，统计行改为无硬框数字脉搏并接入基于真实养护日志计算的「本周照料节律」7 枚叶片点；植物画册卡片去掉厚重外框，照片直接浮于纸面。
   - **识植助手（`apps/plant-id/public/style.css`、`apps/plant-id/public/app.js`、`apps/plant-id/server.mjs`、`apps/plant-id/public/waiting-icons/*.webp`、`apps/plant-id/package.json`）**：同步切换为阳光棉纸流与通透漂浮顶栏，保留识植助手专属 `icon.svg` 与管理员/普通用户角色导航区分；新增独立打包的 12 张高清轻量透明手绘植物等待图标（总计约 197 KB，由 `server.mjs` 二进制流式提供，不依赖植藏路径），识别等待期间以 4.6 秒舒缓节奏随机浮现与淡出（无绿点，尊重 `prefers-reduced-motion`）。
   - **验证与更新包**：全部修改脚本通过 `node --check` 与 `?.`/`??` 旧浏览器兼容扫描；识植助手验证 `/plant-id/waiting-icons/plant-14.webp` 返回 `200`/`image/webp` 及有效 `RIFF...WEBP` 字节，`test/app.mjs` 与 `test/dsh.mjs` 共 50 项中 47 项通过（1 项为已知 Windows POSIX `0600` 权限断言差异，2 项因缺 Poppler 跳过）；植藏 ES2018 临时构建及 `application-entry.mjs`、`editor-pages.mjs`、`profile.mjs` 7 项全部通过。已按完整包规范生成并校验桌面更新包 `plant-id-web-v1.0.53.tar.gz`（80 个文件）与唯一植藏完整包 `leaf-archive-full-update-1.8.21.tar.gz`（630 个文件，含完整全球地图边界），待上传服务器安装。
+- 识植助手 1.0.54 植物会话等待动画统一：将 `apps/plant-id/public/ask.js` 与 `style.css` 中等待回复气泡末尾的三点省略动画替换为同款 12 张随机手绘植物图标与 4.6 秒舒缓呼吸闪烁动画（无绿点、按轮随机切换不重复、支持 `prefers-reduced-motion` 并无 `?.`/`??` 语法）。`test/app.mjs` 与 `test/dsh.mjs` 共 50 项中 47 项通过（1 项为已知 Windows POSIX `0600` 权限断言差异，2 项因缺 Poppler 跳过）。已生成并校验桌面更新包 `plant-id-web-v1.0.54.tar.gz`（80 个文件），待上传服务器安装。
 
 ## 更新交接记录
 
