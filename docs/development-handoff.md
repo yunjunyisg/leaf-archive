@@ -16,6 +16,7 @@ Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。
 - 识植助手 1.0.49 区分管理员与普通账号界面并新增独立「我的」账号界面：侧边栏与移动底部导航对普通账号显示「上传资料」（`/plant-id/contribute`）、对管理员隐藏「上传资料」并显示「管理资料」（`/plant-id/admin`，且不再放在点击账号名后的弹窗中）；管理员直接访问 `/plant-id/contribute` 时服务端重定向至 `/plant-id/admin`。新增 `/plant-id/account`（`public/account.html`、`public/account.js`）及 `GET /plant-id/api/account`，参照植藏「我的」页面布局展示账号信息、角色徽章、按角色区分的使用概况（普通账号显示识别记录/植物会话/上传资料统计，管理员显示已发布资料/待审投稿/待审修改及管理入口）与退出账号/退出应用操作；当前运行环境未安装 Node.js，未在本地执行 `node --test`，待在有 Node.js 24+ 的环境运行测试并构建部署包。
 
 - 识植助手 1.0.50 在浏览器恢复页面时重新确认会话，清除投稿草稿和附件引用，角色确认前隐藏资料入口。修复角色回归测试，验证管理员跳转、普通账号访问和退出后接口拒绝旧会话。Windows 下应用与问答共 50 项测试，47 项通过，1 项为已知 POSIX 权限断言失败，2 项因缺少 Poppler 跳过。服务包内 66 个文件通过摘要校验。安卓增加可信账号页专用退出桥，需重新构建和安装客户端，尚未实机验证。阿里云待安装。 [服务端更新包](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-web-v1.0.50)
+- 识植助手 Windows 安装程序编码修复：在 `apps/windows/installer/plant-id.nsi` 开头补充 UTF-8 BOM（`\xEF\xBB\xBF`），使 `windows-latest`（英文系统 CP1252）上的 NSIS `makensis.exe` 自动按 UTF-8 解析脚本，修复安装向导标题「识植助手」显示为 `è¯†æ¤åŠ©æ‰‹ 安装` 乱码的问题（当前 OAuth 凭据无 `workflow` 权限，未修改 `.github/workflows/package-plant-id-windows.yml`，由 UTF-8 BOM 直接保障生效）。已在 `apps/windows/test/policy.cjs` 新增 BOM 与 `Unicode true` 回归测试，`node --test test\*.cjs` 5 项全部通过；本机未安装 NSIS，需通过 GitHub Actions `构建识植助手客户端` 重新构建发行新 `.exe`。
 
 ## 更新交接记录
 

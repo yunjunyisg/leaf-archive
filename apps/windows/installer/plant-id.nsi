@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 !include "MUI2.nsh"
 Name "识植助手"
 OutFile "${PLANT_ID_INSTALLER}"

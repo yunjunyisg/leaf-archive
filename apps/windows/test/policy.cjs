@@ -18,3 +18,11 @@ test('Plant ID keeps its independent HTTPS entry inside the application',()=>{
   assert.equal(isTrustedPage(new URL('https://gloriouscarnivorousplants.top'+value),'/plant-id/'),false);
  assert.equal(isTrustedPage(new URL('https://example.com/plant-id/'),'/plant-id/'),false);
 });
+
+test('Windows NSIS installer script preserves UTF-8 BOM and Unicode mode',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const script=fs.readFileSync(path.join(__dirname,'..','installer','plant-id.nsi'));
+ assert.equal(script.subarray(0,3).equals(Buffer.from([0xef,0xbb,0xbf])),true);
+ assert.match(script.subarray(3).toString('utf8'),/^Unicode true\b/m);
+ assert.match(script.subarray(3).toString('utf8'),/Name "识植助手"/);
+});
