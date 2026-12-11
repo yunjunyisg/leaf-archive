@@ -17,9 +17,9 @@
 
 - 安卓 10 或更新版本使用 `PlantId-Android-1.0.2.apk`。
   安卓 1.0.2 修正了书籍上传的文件选择器。遇到手机把 PDF 标记为其他类型时，仍可选择文件并按内容验证。
-- Windows 10/11 64 位使用 `PlantId-Windows-x64-1.0.1.exe`。
+- Windows 10/11 64 位使用 `PlantId-Windows-x64-1.0.2.exe`。
 
-[Windows 安装包下载](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-apps-v1.0.1)
+[Windows 安装包下载](https://github.com/yunjunyisg/leaf-archive/releases/tag/plant-id-apps-v1.0.2)
 
 
 ## 一、下载并安装独立服务
