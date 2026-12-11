@@ -63,6 +63,10 @@ public class MainActivity extends Activity {
         settings.setUserAgentString(settings.getUserAgentString()+(BuildConfig.PLANT_ID?" PlantIdClient/1":" LeafArchiveClient/1"));
         CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);WebView.setWebContentsDebuggingEnabled(false);
         try(InputStream input=getAssets().open("downloads.js")){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] chunk=new byte[4096];int count;while((count=input.read(chunk))!=-1)bytes.write(chunk,0,count);downloadScript=bytes.toString(StandardCharsets.UTF_8.name());}catch(IOException e){downloadScript="";}
+        if(BuildConfig.PLANT_ID&&WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))WebViewCompat.addWebMessageListener(web,"PlantIdApp",java.util.Collections.singleton(ORIGIN),(view,message,source,isMainFrame,reply)->{
+            Uri page=Uri.parse(view.getUrl()==null?"":view.getUrl());
+            if(isMainFrame&&trusted(source)&&trusted(page)&&"/plant-id/account".equals(page.getPath())&&"quit".equals(message.getData()))finishAndRemoveTask();
+        });
         if(!BuildConfig.PLANT_ID&&WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))WebViewCompat.addWebMessageListener(web,"LeafDownloads",java.util.Collections.singleton(ORIGIN),(view,message,source,isMainFrame,reply)->{
             if(!isMainFrame||!trusted(source)||!trusted(Uri.parse(view.getUrl()==null?"":view.getUrl())))return;
             String raw=message.getData();if(raw==null||raw.length()>MAX_FILE*4/3+4096)return;

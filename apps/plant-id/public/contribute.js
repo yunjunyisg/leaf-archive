@@ -37,7 +37,7 @@ function renderAuth(){
 }
 
 function applyRoleNav(user,isLibraryAdmin){
- for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=Boolean(isLibraryAdmin);
+ for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);
  for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
  const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
  if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';
@@ -47,9 +47,14 @@ function applyRoleNav(user,isLibraryAdmin){
 
 function clearPrivate(){
  state.epoch++;
+ loadId++;
  state.user=null;
  applyRoleNav(null,false);
  $('#account').textContent='登录 / 注册';
+ resetForm();
+ submit.disabled=false;cancel.disabled=false;
+ for(const input of attachmentInputs)input.disabled=false;
+ status.textContent='';
  list.replaceChildren();
  previous.hidden=true;next.hidden=true;
  listStatus.textContent='登录后查看你上传的植物资料与审核状态。';
@@ -77,6 +82,7 @@ async function session(){
  state.user=data.user;
  state.registration=data.registration;
  if(data.isLibraryAdmin){
+  clearPrivate();
   location.replace('/plant-id/admin');
   return data;
  }
@@ -258,12 +264,14 @@ function submissionCard(item){
   remove.type='button';
   remove.onclick=async()=>{
    if(submit.disabled||!confirm('删除这条尚未进入资料库的上传记录？'))return;
+   const token=state.epoch;
    remove.disabled=true;
    try{
     await api('submissions?'+new URLSearchParams({id:item.id}),{method:'DELETE'});
+    if(token!==state.epoch)return;
     if(editingItem?.id===item.id)resetForm();
     await load(offset,'上传草稿已删除。');
-   }catch(error){listStatus.textContent=error.message}
+   }catch(error){if(token===state.epoch)listStatus.textContent=error.message}
    finally{remove.disabled=false}
   };
   actions.append(remove);
@@ -305,6 +313,7 @@ next.onclick=()=>load(offset+pageSize);
 form.onsubmit=async event=>{
  event.preventDefault();
  if(!state.user)return showAuth();
+ const token=state.epoch;
  const data=new FormData(form);
  for(const input of attachmentInputs)data.delete(input.name);
  if(!['chineseName','aliases','latinName'].some(name=>data.get(name).trim())){
@@ -343,10 +352,12 @@ form.onsubmit=async event=>{
  try{
   for(const file of pendingFiles){
    if(pdfAttachments.has(file)&&await file.slice(0,5).text()!=='%PDF-')throw Error('请选择可读取的 PDF 文件：'+file.name);
+   if(token!==state.epoch)return;
   }
   if(pendingFiles.length)addAttachment(data,pendingFiles[0]);
   const query=wasEditing?'?'+new URLSearchParams({id:wasEditing.id}):'';
   const {id}=await api('submissions'+query,{method:'POST',body:data});
+  if(token!==state.epoch)return;
   saved=true;
   if(pendingFiles.length)uploadedAttachments.add(pendingFiles.shift());
   while(pendingFiles.length){
@@ -354,29 +365,39 @@ form.onsubmit=async event=>{
    const body=new FormData();
    addAttachment(body,pendingFiles[0]);
    await api('submissions?'+new URLSearchParams({id,append:'1'}),{method:'POST',body});
+   if(token!==state.epoch)return;
    uploadedAttachments.add(pendingFiles.shift());
   }
   resetForm();
   status.textContent=wasEditing?.hasPublished?'修改已提交，已重新进入待审核状态；审核通过前资料库仍沿用之前未修改的资料。':'资料已提交，正在等待管理员审核。';
   await load(0);
  }catch(error){
-  status.textContent=saved?'基本资料已保存为待审核，剩余 '+pendingFiles.length+' 份附件上传失败：'+error.message:error.message;
-  if(saved)await load(0);
+  if(token===state.epoch){
+   status.textContent=saved?'基本资料已保存为待审核，剩余 '+pendingFiles.length+' 份附件上传失败：'+error.message:error.message;
+   if(saved)await load(0);
+  }
  }finally{
-  submit.disabled=false;cancel.disabled=false;
-  for(const button of linkRemovers())button.disabled=false;
-  for(const input of linkInputs())input.disabled=false;
-  updateLinkControls();
-  for(const input of attachmentInputs)input.disabled=false;
+  if(token===state.epoch){
+   submit.disabled=false;cancel.disabled=false;
+   for(const button of linkRemovers())button.disabled=false;
+   for(const input of linkInputs())input.disabled=false;
+   updateLinkControls();
+   for(const input of attachmentInputs)input.disabled=false;
+  }
  }
 };
 
 async function initPage(){
- setManualLinks([]);
- editMode(null);
  await session();
  if(state.user)await load(0);
  else clearPrivate();
 }
 
+resetForm();
+window.addEventListener('pagehide',event=>{
+ if(!event.persisted)return;
+ document.body.hidden=true;
+ clearPrivate();
+});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 void initPage().catch(error=>{status.textContent=error.message});

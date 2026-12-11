@@ -1245,7 +1245,7 @@ test('regular users can upload materials, track review status, see admin edits/r
 });
 
 test('account page and role-differentiated sidebar separate admin and regular user views',async()=>{
- const f=await harness();
+ const f=await fixture();
  try{
   const admin=await f.register('role_admin'),user=await f.register('role_user');
   f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
@@ -1254,11 +1254,12 @@ test('account page and role-differentiated sidebar separate admin and regular us
 
   const indexHtml=await(await f.request('')).text();
   assert.match(indexHtml,/href="\/plant-id\/account"/);
-  assert.match(indexHtml,/class="id-nav-item id-nav-contribute" href="\/plant-id\/contribute"/);
+  assert.equal([...indexHtml.matchAll(/class="id-nav-item id-nav-contribute" href="\/plant-id\/contribute" hidden/g)].length,2);
   assert.match(indexHtml,/class="id-nav-item id-nav-admin" href="\/plant-id\/admin" hidden/);
   assert.doesNotMatch(indexHtml,/id="account-dialog"|id="library-admin-link"/);
 
   const accountHtml=await(await f.request('account')).text();
+  assert.equal([...accountHtml.matchAll(/class="id-nav-item id-nav-contribute" href="\/plant-id\/contribute" hidden/g)].length,2);
   assert.match(accountHtml,/id="account-profile"/);
   assert.match(accountHtml,/id="user-summary"/);
   assert.match(accountHtml,/id="admin-summary"/);
@@ -1270,6 +1271,7 @@ test('account page and role-differentiated sidebar separate admin and regular us
 
   const userContribute=await f.request('contribute',{cookie:user.cookie});
   assert.equal(userContribute.status,200);
+  assert.equal((await f.request('admin',{cookie:user.cookie})).status,403);
 
   const adminHtml=await(await f.request('admin',{cookie:admin.cookie})).text();
   assert.match(adminHtml,/class="id-nav-item id-nav-admin" href="\/plant-id\/admin" aria-current="page"/);
@@ -1285,5 +1287,8 @@ test('account page and role-differentiated sidebar separate admin and regular us
   assert.equal(typeof adminAccount.summary.materialCount,'number');
   assert.equal(typeof adminAccount.summary.pendingSubmissions,'number');
   assert.equal(typeof adminAccount.summary.pendingEdits,'number');
+  assert.equal((await f.request('api/logout',{method:'POST',cookie:user.cookie})).status,200);
+  assert.equal((await f.request('api/account',{cookie:user.cookie})).status,401);
+  assert.equal((await f.request('api/submissions',{cookie:user.cookie})).status,401);
  }finally{await f.close()}
 });

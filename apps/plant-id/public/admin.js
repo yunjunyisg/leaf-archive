@@ -1,4 +1,6 @@
 const $=selector=>document.querySelector(selector);
+window.addEventListener('pagehide',event=>{if(event.persisted)document.body.hidden=true});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 fetch('/plant-id/api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
  if(!data?.user)return;
  const avatar=$('#rail-avatar'),name=$('#rail-account-name'),account=$('#account');

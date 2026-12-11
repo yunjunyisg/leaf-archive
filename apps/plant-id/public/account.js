@@ -2,7 +2,7 @@ const $=selector=>document.querySelector(selector);
 const state={user:null,isLibraryAdmin:false,registration:true,epoch:0,mode:'login'};
 
 function applyRoleNav(user,isLibraryAdmin){
- for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=Boolean(isLibraryAdmin);
+ for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);
  for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
  const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
  if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';
@@ -119,7 +119,7 @@ $('#auth-form').onsubmit=async event=>{
   $('#auth').close();
   await loadAccount();
  }catch(error){
-  $('#auth-error').textContent=error.message;
+  $($('#auth').open?'#auth-error':'#account-status').textContent=error.message;
  }finally{
   $('#auth-submit').disabled=false;
   $('#auth-toggle').disabled=false;
@@ -134,14 +134,14 @@ $('#logout').onclick=async()=>{
   clearPrivate();
   $('#account-status').textContent='已退出识植助手。';
  }catch(error){
-  $('#logout-error').textContent=error.message;
+  $(state.user?'#logout-error':'#account-status').textContent=error.message;
  }finally{
   $('#logout').disabled=false;
  }
 };
 
 function appAvailable(){
- return Boolean(window.plantIdApp?.quit||window.leafApp?.quit||window.LeafDownloads?.postMessage);
+ return Boolean(window.PlantIdApp?.postMessage||window.plantIdApp?.quit||window.leafApp?.quit||window.LeafDownloads?.postMessage);
 }
 function updateApp(){
  const available=appAvailable();
@@ -150,7 +150,8 @@ function updateApp(){
 }
 $('#quitApp').onclick=()=>{
  if(!confirm('退出识植助手应用？当前账号会保持登录。'))return;
- if(window.plantIdApp?.quit)window.plantIdApp.quit();
+ if(window.PlantIdApp?.postMessage)window.PlantIdApp.postMessage('quit');
+ else if(window.plantIdApp?.quit)window.plantIdApp.quit();
  else if(window.leafApp?.quit)window.leafApp.quit();
  else window.LeafDownloads?.postMessage(JSON.stringify({type:'quit'}));
 };
@@ -158,4 +159,10 @@ updateApp();
 window.addEventListener('leaf-app-ready',updateApp);
 setTimeout(updateApp,500);
 
+window.addEventListener('pagehide',event=>{
+ if(!event.persisted)return;
+ document.body.hidden=true;
+ clearPrivate();
+});
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
 loadAccount().catch(error=>{$('#account-status').textContent=error.message});

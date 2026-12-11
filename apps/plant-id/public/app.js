@@ -13,7 +13,7 @@ $('#chats-memory').onclick=()=>plantQuestion.openLibrary();
 const resumeLink=$('#resume-identification');
 const pageUrl=new URL(location.href);
 if(!viewingHistory&&pageUrl.hash==='#history-list')location.replace('/plant-id/history');
-function applyRoleNav(user,isLibraryAdmin){for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=Boolean(isLibraryAdmin);for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';if(railName)railName.textContent=user?user.username:'未登录';if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号'}
+function applyRoleNav(user,isLibraryAdmin){for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';if(railName)railName.textContent=user?user.username:'未登录';if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号'}
 function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.user=null;applyRoleNav(null,false);state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(el('p','登录后查看自己的记录。','muted'));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(el('p','登录后查看你的植物会话。','muted'));$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
 async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&data.user?.id!==state.user.id)clearPrivate();state.user=data.user;applyRoleNav(data.user,data.isLibraryAdmin);plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';$('#model-status').textContent=data.configured?'视觉服务：'+data.provider+' · '+data.model+' · 中国内地接口':'视觉服务尚未开通，暂不能识别；管理员配置后即可使用。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button,#chats-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
@@ -492,6 +492,15 @@ $('#identify-form').onsubmit=async event=>{
  }
 };
 function resumePage(){loadPage().catch(error=>notice(error.message))}
-window.addEventListener('pagehide',()=>{state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;});
-window.addEventListener('pageshow',event=>{if(event.persisted){setBusy(false);resumePage()}});
+window.addEventListener('pagehide',event=>{
+ if(event.persisted)document.body.hidden=true;
+ state.epoch++;historyRequest++;chatsRequest++;state.controller?.abort();state.controller=null;state.openingRecord=null;
+});
+window.addEventListener('pageshow',async event=>{
+ if(!event.persisted)return;
+ setBusy(false);
+ try{await loadPage()}
+ catch(error){clearPrivate();notice(error.message)}
+ finally{document.body.hidden=false}
+});
 resumePage();
