@@ -8,8 +8,20 @@
  <link rel="stylesheet" href="/plant-id/style.css">
  <script type="module" src="/plant-id/admin.js"></script>
 </head>
-<body class="id-app">
-<header class="topbar"><a class="brand" href="/plant-id/"><img src="/plant-id/icon.svg" alt="" width="38" height="38">识植助手</a><a class="subtle" href="/plant-id/">返回识别</a></header>
+<body class="id-app" data-view="admin">
+<aside class="id-rail"><a class="id-brand" href="/plant-id/"><img src="/plant-id/icon.svg" width="36" height="36" alt="">识植助手</a><nav aria-label="识植助手导航">
+<a class="id-nav-item" href="/plant-id/"><span aria-hidden="true">⌕</span>植物识别</a>
+<a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
+<a class="id-nav-item" href="/plant-id/chats"><span aria-hidden="true">◈</span>植物会话</a>
+<a class="id-nav-item id-nav-admin" href="/plant-id/admin" aria-current="page"><span aria-hidden="true">⚙</span>管理资料</a>
+<a class="id-nav-item" href="/plant-id/account"><span aria-hidden="true">◉</span>我的</a>
+</nav>
+<div class="id-side-tools">
+ <a class="id-nav-item web-switch" href="/"><span aria-hidden="true">⇄</span>切换应用</a>
+ <a class="id-side-bottom" href="/plant-id/account"><span class="id-avatar" id="rail-avatar">植</span><div><strong id="rail-account-name">管理员</strong><small id="rail-account-hint">资料库管理员 · 账号与设置</small></div></a>
+</div>
+</aside>
+<header class="topbar"><a class="brand" href="/plant-id/"><img src="/plant-id/icon.svg" alt="" width="38" height="38"><span>识植助手</span></a><nav aria-label="应用与账号"><a class="web-switch" href="/">切换应用</a><a id="account" class="subtle" href="/plant-id/account">我的</a></nav></header>
 <div class="admin-layout">
  <nav class="admin-sidebar" aria-label="管理导航">
   <a href="/plant-id/admin" id="admin-materials-nav">植物资料</a>
@@ -104,5 +116,12 @@
  </section>
 </main>
 </div>
+<nav class="id-mobile-nav" aria-label="识植助手移动导航">
+<a class="id-nav-item" href="/plant-id/"><span aria-hidden="true">⌕</span>植物识别</a>
+<a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
+<a class="id-nav-item" href="/plant-id/chats"><span aria-hidden="true">◈</span>植物会话</a>
+<a class="id-nav-item id-nav-admin" href="/plant-id/admin" aria-current="page"><span aria-hidden="true">⚙</span>管理资料</a>
+<a class="id-nav-item" href="/plant-id/account"><span aria-hidden="true">◉</span>我的</a>
+</nav>
 </body>
 </html>

@@ -36,11 +36,19 @@ function renderAuth(){
  $('#auth-error').textContent='';
 }
 
+function applyRoleNav(user,isLibraryAdmin){
+ for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=Boolean(isLibraryAdmin);
+ for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
+ const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
+ if(railAvatar)railAvatar.textContent=user?Array.from(user.username)[0]?.toUpperCase()||'植':'植';
+ if(railName)railName.textContent=user?user.username:'未登录';
+ if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号';
+}
+
 function clearPrivate(){
  state.epoch++;
  state.user=null;
- $('#library-admin-link').hidden=true;
- $('#account-dialog').close();
+ applyRoleNav(null,false);
  $('#account').textContent='登录 / 注册';
  list.replaceChildren();
  previous.hidden=true;next.hidden=true;
@@ -68,18 +76,19 @@ async function session(){
  if(state.user&&data.user?.id!==state.user.id)clearPrivate();
  state.user=data.user;
  state.registration=data.registration;
- $('#library-admin-link').hidden=!data.isLibraryAdmin;
+ if(data.isLibraryAdmin){
+  location.replace('/plant-id/admin');
+  return data;
+ }
+ applyRoleNav(data.user,data.isLibraryAdmin);
  $('#account').textContent=data.user?data.user.username:'登录 / 注册';
  return data;
 }
 
 $('#account').onclick=()=>{
  if(!state.user)return showAuth();
- $('#account-name').textContent='当前账号：'+state.user.username;
- $('#logout-error').textContent='';
- $('#account-dialog').showModal();
+ location.href='/plant-id/account';
 };
-$('#account-close').onclick=()=>$('#account-dialog').close();
 $('#auth-close').onclick=()=>$('#auth').close();
 $('#auth').addEventListener('close',()=>{$('#password').value=''});
 $('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
@@ -101,17 +110,6 @@ $('#auth-form').onsubmit=async event=>{
   await initPage();
  }catch(error){$('#auth-error').textContent=error.message}
  finally{$('#auth-submit').disabled=false;$('#auth-toggle').disabled=false}
-};
-
-$('#logout').onclick=async()=>{
- $('#logout').disabled=true;
- try{
-  await api('logout',{method:'POST'});
-  clearPrivate();
-  resetForm();
-  status.textContent='已退出识植助手。';
- }catch(error){$('#logout-error').textContent=error.message}
- finally{$('#logout').disabled=false}
 };
 
 function createLinkRow(value=''){

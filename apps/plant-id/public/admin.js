@@ -1,4 +1,11 @@
 const $=selector=>document.querySelector(selector);
+fetch('/plant-id/api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
+ if(!data?.user)return;
+ const avatar=$('#rail-avatar'),name=$('#rail-account-name'),account=$('#account');
+ if(avatar)avatar.textContent=Array.from(data.user.username)[0]?.toUpperCase()||'植';
+ if(name)name.textContent=data.user.username;
+ if(account)account.textContent=data.user.username;
+}).catch(()=>{});
 const form=$('#material-form'),submit=$('#publish-material'),status=$('#upload-status');
 const list=$('#materials-list'),listStatus=$('#list-status');
 const previous=$('#previous-page'),next=$('#next-page');

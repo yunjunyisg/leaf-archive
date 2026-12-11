@@ -249,3 +249,45 @@ footer{
 .review-diff-list li+li{margin-top:6px}
 .review-submission-card{margin-top:14px}
 .review-submission-card .variety-links{margin-top:12px}
+
+[hidden]{display:none!important}
+.id-side-tools{margin-top:auto;display:grid;gap:8px;padding-top:10px;border-top:1px solid #2b5141}
+.id-side-bottom{
+ display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;
+ background:#234a3b;color:#f3f6eb;text-decoration:none;min-height:48px;
+}
+.id-side-bottom:hover{background:#2b5141}
+.id-side-bottom>div{min-width:0;display:grid;gap:2px}
+.id-side-bottom strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.id-side-bottom small{font-size:11px;color:#c9d8be;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.id-avatar{
+ flex:none;width:32px;height:32px;border-radius:50%;background:#e3edcc;color:#20382d;
+ display:grid;place-items:center;font-weight:700;font-size:14px;
+}
+.account-card{margin-top:16px}
+.account-identity{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.account-avatar{
+ width:76px;height:76px;border-radius:50%;background:#e3edcc;color:#20382d;
+ display:grid;place-items:center;font-size:30px;font-weight:700;flex:none;
+}
+.account-meta{min-width:0;flex:1}
+.account-name-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.account-name-row strong{font-size:22px;overflow-wrap:anywhere}
+.account-badge{
+ display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;
+ font-size:12px;font-weight:650;background:#e4eee2;color:#174c37;border:1px solid #b8d2b4;
+}
+.account-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.account-stat{
+ display:block;padding:16px;background:#eef4e6;border-radius:12px;border:1px solid #d9e4d1;
+ text-decoration:none;color:inherit;min-width:0;
+}
+.account-stat:hover{background:#e4eee2}
+.account-stat small{display:block;color:var(--muted);font-size:13px}
+.account-stat strong{display:block;font-size:24px;margin-top:8px;color:var(--green)}
+.account-admin-links{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 8px}
+.account-exit{width:100%;margin-top:12px;justify-content:center}
+@media(max-width:600px){
+ .account-cards{grid-template-columns:1fr 1fr}
+ .account-stat:first-child{grid-column:1/-1}
+}

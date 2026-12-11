@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#123d30">
+ <meta name="description" content="管理识植助手账号、查看使用概况与退出登录。">
+ <title>我的 · 识植助手</title>
+ <link rel="icon" href="/plant-id/icon.svg">
+ <link rel="stylesheet" href="/plant-id/style.css">
+ <script type="module" src="/plant-id/account.js"></script>
+</head>
+<body class="id-app" data-view="account">
+<aside class="id-rail"><a class="id-brand" href="/plant-id/"><img src="/plant-id/icon.svg" width="36" height="36" alt="">识植助手</a><nav aria-label="识植助手导航">
+<a class="id-nav-item" href="/plant-id/"><span aria-hidden="true">⌕</span>植物识别</a>
+<a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
+<a class="id-nav-item" href="/plant-id/chats"><span aria-hidden="true">◈</span>植物会话</a>
+<a class="id-nav-item id-nav-contribute" href="/plant-id/contribute"><span aria-hidden="true">＋</span>上传资料</a>
+<a class="id-nav-item id-nav-admin" href="/plant-id/admin" hidden><span aria-hidden="true">⚙</span>管理资料</a>
+<a class="id-nav-item" href="/plant-id/account" aria-current="page"><span aria-hidden="true">◉</span>我的</a>
+</nav>
+<div class="id-side-tools">
+ <a class="id-nav-item web-switch" href="/"><span aria-hidden="true">⇄</span>切换应用</a>
+ <a class="id-side-bottom" href="/plant-id/account"><span class="id-avatar" id="rail-avatar">植</span><div><strong id="rail-account-name">未登录</strong><small id="rail-account-hint">点击登录或管理账号</small></div></a>
+</div>
+</aside>
+<header class="topbar"><a class="brand" href="/plant-id/"><img src="/plant-id/icon.svg" alt="" width="38" height="38"><span>识植助手</span></a><nav aria-label="应用与账号"><a class="web-switch" href="/">切换应用</a><button id="account" class="subtle">登录 / 注册</button></nav></header>
+<main class="single-main account-main">
+ <section class="intro">
+  <h1>我的</h1>
+  <p>管理识植助手账号与使用概况。</p>
+ </section>
+ <p id="account-status" class="notice" role="status"></p>
+ <section id="account-guest" class="workspace account-card">
+  <h2>尚未登录识植助手</h2>
+  <p class="muted">识植助手是与植藏分开的独立应用，请使用识植助手账号登录或注册。</p>
+  <button id="account-login" class="button" type="button">登录 / 注册</button>
+ </section>
+ <div id="account-profile" hidden>
+  <section class="workspace account-card">
+   <div class="account-identity">
+    <div class="account-avatar" aria-hidden="true"><span id="avatar-initial">植</span></div>
+    <div class="account-meta">
+     <div class="account-name-row">
+      <strong id="account-username">正在读取…</strong>
+      <span id="account-role" class="account-badge" hidden></span>
+     </div>
+     <p class="muted" id="account-created"></p>
+    </div>
+   </div>
+  </section>
+  <section id="user-summary" class="workspace account-card" hidden>
+   <h2>我的识植概况</h2>
+   <div class="account-cards">
+    <a class="account-stat" href="/plant-id/history"><small>识别记录</small><strong id="stat-threads">—</strong></a>
+    <a class="account-stat" href="/plant-id/chats"><small>植物会话</small><strong id="stat-chats">—</strong></a>
+    <a class="account-stat" href="/plant-id/contribute"><small>上传资料</small><strong id="stat-submissions">—</strong></a>
+   </div>
+   <p class="muted" id="user-summary-note"></p>
+  </section>
+  <section id="admin-summary" class="workspace account-card" hidden>
+   <h2>资料库管理概况</h2>
+   <div class="account-cards">
+    <a class="account-stat" href="/plant-id/admin"><small>已发布资料</small><strong id="stat-materials">—</strong></a>
+    <a class="account-stat" href="/plant-id/admin/reviews"><small>待审用户投稿</small><strong id="stat-pending-submissions">—</strong></a>
+    <a class="account-stat" href="/plant-id/admin/reviews"><small>待审修改建议</small><strong id="stat-pending-edits">—</strong></a>
+   </div>
+   <div class="account-admin-links">
+    <a class="button" href="/plant-id/admin">管理植物资料</a>
+    <a class="button pick" href="/plant-id/admin/books">书籍导入（PDF）</a>
+    <a class="button pick" href="/plant-id/admin/reviews">修改审核</a>
+    <a class="button pick" href="/plant-id/admin/sources">数据来源</a>
+   </div>
+   <p class="muted" id="admin-summary-note"></p>
+  </section>
+  <section class="workspace account-card">
+   <h2>账号与应用</h2>
+   <p class="muted">退出账号会结束当前登录，只影响识植助手，不会退出植藏；退出应用仅关闭软件。</p>
+   <button class="button account-exit" id="logout" type="button">退出账号</button>
+   <button class="button account-exit" id="quitApp" type="button" hidden>退出应用</button>
+   <p class="muted" id="browserExitNote">浏览器中可直接关闭当前页面。</p>
+   <p id="logout-error" class="notice" role="alert"></p>
+  </section>
+ </div>
+</main>
+<dialog id="auth"><div class="id-auth-frame"><div class="id-auth-art"><img src="/plant-id/icon.svg" width="96" height="96" alt=""></div><form id="auth-form"><div class="dialog-heading"><h2 id="auth-title">登录识植助手</h2><button id="auth-close" type="button" class="subtle" aria-label="关闭">关闭</button></div><p class="muted">这是独立应用，请使用识植助手账号。植藏的账号和植物档案不会转入这里。</p><label class="field">账号<input id="username" name="username" autocomplete="username" required pattern="[A-Za-z0-9_]{3,32}" minlength="3" maxlength="32" placeholder="3 至 32 位字母、数字或下划线"></label><label class="field">密码<input id="password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="256" required placeholder="至少 6 个字符"></label><p id="auth-error" class="notice" role="alert"></p><button id="auth-submit" class="button" type="submit">登录</button><button id="auth-toggle" class="subtle" type="button">没有识植助手账号？注册</button></form></div></dialog>
+<nav class="id-mobile-nav" aria-label="识植助手移动导航">
+<a class="id-nav-item" href="/plant-id/"><span aria-hidden="true">⌕</span>植物识别</a>
+<a class="id-nav-item" href="/plant-id/history"><span aria-hidden="true">▤</span>识别记录</a>
+<a class="id-nav-item" href="/plant-id/chats"><span aria-hidden="true">◈</span>植物会话</a>
+<a class="id-nav-item id-nav-contribute" href="/plant-id/contribute"><span aria-hidden="true">＋</span>上传资料</a>
+<a class="id-nav-item id-nav-admin" href="/plant-id/admin" hidden><span aria-hidden="true">⚙</span>管理资料</a>
+<a class="id-nav-item" href="/plant-id/account" aria-current="page"><span aria-hidden="true">◉</span>我的</a>
+</nav>
+</body>
+</html>

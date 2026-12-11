@@ -1243,3 +1243,47 @@ test('regular users can upload materials, track review status, see admin edits/r
   assert.deepEqual(liveAfterApproveV2.items[0].links,['https://example.org/user-final-v3']);
  }finally{await f.close()}
 });
+
+test('account page and role-differentiated sidebar separate admin and regular user views',async()=>{
+ const f=await harness();
+ try{
+  const admin=await f.register('role_admin'),user=await f.register('role_user');
+  f.app.sql.prepare('INSERT INTO material_admins VALUES (?)').run(admin.user.id);
+
+  assert.equal((await f.request('api/account')).status,401);
+
+  const indexHtml=await(await f.request('')).text();
+  assert.match(indexHtml,/href="\/plant-id\/account"/);
+  assert.match(indexHtml,/class="id-nav-item id-nav-contribute" href="\/plant-id\/contribute"/);
+  assert.match(indexHtml,/class="id-nav-item id-nav-admin" href="\/plant-id\/admin" hidden/);
+  assert.doesNotMatch(indexHtml,/id="account-dialog"|id="library-admin-link"/);
+
+  const accountHtml=await(await f.request('account')).text();
+  assert.match(accountHtml,/id="account-profile"/);
+  assert.match(accountHtml,/id="user-summary"/);
+  assert.match(accountHtml,/id="admin-summary"/);
+  assert.match(accountHtml,/id="logout"/);
+
+  const adminContribute=await f.request('contribute',{cookie:admin.cookie});
+  assert.equal(adminContribute.status,303);
+  assert.equal(adminContribute.headers.get('Location'),'/plant-id/admin');
+
+  const userContribute=await f.request('contribute',{cookie:user.cookie});
+  assert.equal(userContribute.status,200);
+
+  const adminHtml=await(await f.request('admin',{cookie:admin.cookie})).text();
+  assert.match(adminHtml,/class="id-nav-item id-nav-admin" href="\/plant-id\/admin" aria-current="page"/);
+  assert.match(adminHtml,/href="\/plant-id\/account"/);
+  assert.doesNotMatch(adminHtml,/href="\/plant-id\/contribute"/);
+
+  const userAccount=await(await f.request('api/account',{cookie:user.cookie})).json();
+  assert.equal(userAccount.isLibraryAdmin,false);
+  assert.deepEqual(userAccount.summary.submissions,{total:0,pending:0,approved:0,rejected:0});
+
+  const adminAccount=await(await f.request('api/account',{cookie:admin.cookie})).json();
+  assert.equal(adminAccount.isLibraryAdmin,true);
+  assert.equal(typeof adminAccount.summary.materialCount,'number');
+  assert.equal(typeof adminAccount.summary.pendingSubmissions,'number');
+  assert.equal(typeof adminAccount.summary.pendingEdits,'number');
+ }finally{await f.close()}
+});

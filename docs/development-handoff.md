@@ -4,7 +4,7 @@ Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。
 
 ## 当前进度
 
-最近核对于 2026 年 12 月 6 日（北京时间）。
+最近核对于 2026 年 12 月 11 日（北京时间）。
 
 - 识植助手 1.0.42 修复了同一轮候选卡片重复显示的问题。新识别和旧记录共用去重逻辑。45 项测试通过。 [代码提交](https://github.com/yunjunyisg/leaf-archive/commit/5d30716)
 - 1.0.43 调整了 DSH 与 MCP 插件会话，使其对齐识植助手对话格式。 [代码提交](https://github.com/yunjunyisg/leaf-archive/commit/c3abc63)
@@ -13,6 +13,7 @@ Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。
 - 识植助手 1.0.46 调整识别记录上限与新增独立「植物会话」栏：识别记录改为按最近 10 个植物种类/独立会话保留（新增 `thread_plants` 附表，同一会话的多轮补充识别全部保留不再互相挤掉）；新增 `chats.mjs`（`plant_chats` 与 `plant_chat_messages` 独立表）及 `/plant-id/chats` 导航栏、检索与直接发起会话界面，每个用户与各植物的问答会话独立持久保存，删除或清空识别记录后仍可在「植物会话」中查找并继续对话与读取观察记忆。Windows 下 `test/app.mjs` 与 `test/dsh.mjs` 共 47 项测试中 44 项通过（1 项因 NTFS 无 POSIX `0600` 权限位失败，2 项因缺少 `poppler-utils` 跳过）；服务器尚未部署。
 - 识植助手 1.0.47 支持单条植物资料手动添加多个来源链接：管理后台 `public/admin.html` 与 `public/admin.js` 的来源链接字段默认展示 1 个输入框，支持点击「+ 新增链接」逐行添加（最多 20 个）、点击各行「×」删除对应输入框；后端 `materials.mjs` 新增 `library_material_links` 附表保存有序去重链接（同时保持 `library_materials.link` 首条兼容），`source-catalog.mjs` 与 `server.mjs` 问答引文、`public/admin.js` / `public/app.js` 卡片均完整展示多条来源链接；并修复 `scripts/package-plant-id.mjs` 在 Windows 下打包时将 `.sh`/文本文件统一规范为 LF 换行（`db879ba`）。
 - 识植助手 1.0.48 为普通用户新增上传资料与完整审核渠道：侧栏及移动底部导航新增「上传资料」（`/plant-id/contribute`、`public/contribute.html` 与 `public/contribute.js`），提供与管理员一致的植物名/标题/出处/多来源链接（`+ 新增链接` 与 `×`）/正文/多附件表单及「我的上传资料」状态筛选列表（待审核、审核通过、审核失败），展示失败原因及管理员审改后的字段对照；支持用户修改失败或已通过资料重新提交审核，重审期间正式资料库（`library_materials`）继续沿用此前已通过的未修改资料直到再次批准生效。后台 `/plant-id/admin/reviews` 新增「用户上传资料审核」队列，支持管理员在线修改字段/增减附件后直接通过并自动记录变更，或填写失败原因驳回。Windows 下 `test/app.mjs` 与 `test/dsh.mjs` 共 49 项测试中 46 项通过（1 项因 NTFS 无 POSIX `0600` 权限位失败，2 项因缺少 `poppler-utils` 跳过），已构建 `plant-id-web-v1.0.48.tar.gz`（64 个文件 `CRLF: []`），服务器待部署升级。
+- 识植助手 1.0.49 区分管理员与普通账号界面并新增独立「我的」账号界面：侧边栏与移动底部导航对普通账号显示「上传资料」（`/plant-id/contribute`）、对管理员隐藏「上传资料」并显示「管理资料」（`/plant-id/admin`，且不再放在点击账号名后的弹窗中）；管理员直接访问 `/plant-id/contribute` 时服务端重定向至 `/plant-id/admin`。新增 `/plant-id/account`（`public/account.html`、`public/account.js`）及 `GET /plant-id/api/account`，参照植藏「我的」页面布局展示账号信息、角色徽章、按角色区分的使用概况（普通账号显示识别记录/植物会话/上传资料统计，管理员显示已发布资料/待审投稿/待审修改及管理入口）与退出账号/退出应用操作；当前运行环境未安装 Node.js，未在本地执行 `node --test`，待在有 Node.js 24+ 的环境运行测试并构建部署包。
 
 ## 更新交接记录
 

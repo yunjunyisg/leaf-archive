@@ -168,7 +168,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  }catch(error){sql.exec('ROLLBACK');sql.close();throw error}
  function account(request){const raw=request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||!/^[a-f0-9]{64}$/.test(raw))return null;return sql.prepare('SELECT users.id,users.username FROM sessions JOIN users ON users.id=sessions.owner WHERE sessions.token=? AND sessions.expires>?').get(hash(raw),now())||null}
  const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
- const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['chats',['index.html','text/html; charset=utf-8']],['contribute',['contribute.html','text/html; charset=utf-8']],['contribute.js',['contribute.js','text/javascript; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
+ const files=new Map([['', ['index.html','text/html; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['chats',['index.html','text/html; charset=utf-8']],['contribute',['contribute.html','text/html; charset=utf-8']],['contribute.js',['contribute.js','text/javascript; charset=utf-8']],['account',['account.html','text/html; charset=utf-8']],['account.js',['account.js','text/javascript; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
  files.set('admin',['admin.html','text/html; charset=utf-8']);
  files.set('admin/sources',['admin.html','text/html; charset=utf-8']);
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
@@ -241,8 +241,12 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(url.pathname==='/plant-id')return new Response(null,{status:308,headers:{Location:base}});
   if(!url.pathname.startsWith(base))return json({error:'页面不存在'},404);
   const path=url.pathname.slice(base.length);
-  if(request.method==='GET'&&['ocr','ocr/','history/','chats/','contribute/'].includes(path)){
-   return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':path==='chats/'?base+'chats':path==='contribute/'?base+'contribute':base,'Cache-Control':'no-store'}});
+  if(request.method==='GET'&&['ocr','ocr/','history/','chats/','contribute/','account/'].includes(path)){
+   return new Response(null,{status:302,headers:{Location:path==='history/'?base+'history':path==='chats/'?base+'chats':path==='contribute/'?base+'contribute':path==='account/'?base+'account':base,'Cache-Control':'no-store'}});
+  }
+  if(path==='contribute'){
+   const user=account(request);
+   if(user&&materials.isAdmin(user.id))return new Response(null,{status:303,headers:{Location:base+'admin','Cache-Control':'private, no-store'}});
   }
   if(['admin','admin/books','admin/reviews','admin/sources'].includes(path)){
    const user=account(request);
@@ -281,6 +285,24 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
    }finally{authJobs--}
   }
   const user=account(request);if(!user)return json({error:'请先登录识植助手，植藏账号不能用于此应用'},401);
+  if(path==='api/account'&&request.method==='GET'){
+   const isLibraryAdmin=materials.isAdmin(user.id);
+   const created=sql.prepare('SELECT created FROM users WHERE id=?').get(user.id)?.created||null;
+   const threadCount=sql.prepare('SELECT COUNT(*) AS n FROM threads WHERE owner=?').get(user.id).n;
+   const chatCount=sql.prepare('SELECT COUNT(*) AS n FROM plant_chats WHERE owner=?').get(user.id).n;
+   const observationCount=sql.prepare('SELECT COUNT(*) AS n FROM plant_observations WHERE owner=?').get(user.id).n;
+   const savedAskProviders=askCredentials.list(user.id);
+   if(isLibraryAdmin){
+    const materialCount=sql.prepare('SELECT COUNT(*) AS n FROM library_materials').get().n;
+    const pendingSubmissions=sql.prepare("SELECT COUNT(*) AS n FROM library_submissions WHERE status='pending'").get().n;
+    const pendingEdits=sql.prepare("SELECT COUNT(*) AS n FROM library_edit_requests WHERE status='pending'").get().n;
+    return json({user,isLibraryAdmin:true,created,summary:{threadCount,chatCount,observationCount,materialCount,pendingSubmissions,pendingEdits,savedAskProvidersCount:savedAskProviders.length}});
+   }
+   const submissionRows=sql.prepare('SELECT status,COUNT(*) AS n FROM library_submissions WHERE owner=? GROUP BY status').all(user.id);
+   const submissions={total:0,pending:0,approved:0,rejected:0};
+   for(const row of submissionRows){submissions.total+=row.n;if(row.status in submissions)submissions[row.status]=row.n}
+   return json({user,isLibraryAdmin:false,created,summary:{threadCount,chatCount,observationCount,submissions,savedAskProvidersCount:savedAskProviders.length}});
+  }
   async function readJson(){
    try{
     const input=JSON.parse((await body(request,16384)).toString());
