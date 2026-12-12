@@ -467,7 +467,7 @@ input:not([type=checkbox]):not(.visually-hidden),textarea{
  .twinkle-icon,.ask-typing-icon{animation:none!important;opacity:.92;transform:translate(-50%,-50%) scale(1)}
 }
 
-/* ???????????????????????? */
+/* 两端共用磨砂材质 */
 body.id-app{
  --paper-glass:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
  --paper-shadow:inset 0 1px 1px #fffe,0 2px 4px #3a503713,0 8px 19px -6px #344c3830;
@@ -479,13 +479,13 @@ body.id-app::before{
  background:url('/plant-id/rain-paper.webp') center/100% 100% no-repeat;
  opacity:.48;
 }
-.id-rail,.id-mobile-nav,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
+.id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
  background:rgba(255,254,249,.9);
  border:1px solid #ffffffbd;
  box-shadow:var(--paper-shadow);
 }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- .id-rail,.id-mobile-nav,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
+ .id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
   background:var(--paper-glass);
   -webkit-backdrop-filter:blur(10px) saturate(115%);
   backdrop-filter:blur(10px) saturate(115%);
@@ -510,7 +510,7 @@ body.id-app::before{
 }
 @media(max-width:760px){
  body.id-app{background:linear-gradient(162deg,#f5efde,#fcf9f0 47%,#ecf0e4);min-height:100vh}
- /* ?????????????????????????? */
+ /* 上下插画分开渐隐 */
  body.id-app::before,body.id-app::after{
   content:"";position:fixed;pointer-events:none;z-index:-1;
   inset:0 0 auto;height:min(49vw,48%);opacity:.57;
@@ -521,10 +521,12 @@ body.id-app::before{
   inset:auto 0 0;background-position:center bottom;opacity:.52;
   mask-image:linear-gradient(to top,black,#0009 37%,transparent);
  }
- .id-app .dropzone,.id-app .workspace,.id-app .result,.id-app .history{
-  background:linear-gradient(135deg,#ffffffef,#fffcf4dc);
+ .id-mobile-nav{
+  inset:auto 12px calc(10px + env(safe-area-inset-bottom));
+  border-radius:28px;padding:6px;gap:2px;
  }
- .id-mobile-nav,.id-app .topbar{background:#fffef8da}
+ .id-mobile-nav .id-nav-item{padding-inline:3px;min-height:44px}
+ .id-app{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
 }
 
 .id-app .subtle,.id-app .ask-quick button{border-radius:999px;color:#204835}

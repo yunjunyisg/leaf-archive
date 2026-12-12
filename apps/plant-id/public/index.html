@@ -35,26 +35,26 @@
 </section>
 <section id="identify-view">
  <section class="intro"><div class="intro-head"><h1>植物识别</h1><p id="model-status" class="service-status" role="status">正在连接识别服务…</p></div><p id="identify-greeting">上传照片或说说它的样子，一起辨认候选植物与区分细节。</p></section>
-<section class="workspace" aria-label="提交植物照片"><form id="identify-form"><div id="dropzone" class="dropzone"><img src="/plant-id/icon.svg" width="44" height="44" alt=""><div><h2>上传植物照片</h2><p>整株搭配叶、花或果实特写，辨认会更准确。</p></div><label class="button pick" for="photos">选择照片</label><input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden"><div class="dropzone-tips"><span class="tip-pill">支持拖入或多选 · 单张不超过 20 MiB</span><button type="button" id="try-sample" class="subtle id-sample-btn">填入示例描述试试</button></div></div><div id="previews" class="previews"></div><p id="photo-note" class="muted" hidden>识别副本会在本机缩放至最长边 2048 像素，手机或电脑原图不变。照片不会写入本站历史记录。</p><label class="field" for="plantName">已知名称或学名（可选）<input id="plantName" maxlength="120" placeholder="例如：月季或 Rosa chinensis"></label><label class="field" for="description"><span>还有哪些特征？<small>可选，也可只提交描述</small></span><textarea id="description" maxlength="6000" rows="3" placeholder="例如：在成都拍摄，叶片对生，白色小花；也可以补充上一轮没拍清的特征。"></textarea></label><label class="consent"><input id="consent" type="checkbox"><span id="consent-label">同意将本轮照片、描述及当前记录的上一轮结果发送至已配置的中国内地视觉服务，用于此次识别。</span></label><label class="consent"><input id="refine-cultivar" type="checkbox"><span>品种精查 <small>有新比对资料时，最多额外调用一次视觉模型。</small></span></label><div class="submit-row"><p id="quota" class="muted">识别结果是参考线索，不能替代实物核对。</p><button id="submit" class="button" type="submit">开始识别</button><button id="cancel" type="button" class="subtle" hidden>停止等待</button></div></form></section>
+<section class="workspace" aria-label="提交植物照片"><form id="identify-form"><div id="dropzone" class="dropzone"><img src="/plant-id/icon.svg" width="44" height="44" alt=""><div><h2>上传植物照片</h2><p>整株搭配叶、花或果实特写，辨认会更准确。</p></div><label class="button pick" for="photos">选择照片</label><input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden"><div class="dropzone-tips"><span class="tip-pill">支持拖入或多选 · 单张不超过 20 MiB</span><button type="button" id="try-sample" class="subtle id-sample-btn">查看结果示例 ↗</button></div></div><div id="previews" class="previews"></div><p id="photo-note" class="muted" hidden>识别副本会在本机缩放至最长边 2048 像素，手机或电脑原图不变。照片不会写入本站历史记录。</p><label class="field" for="plantName">已知名称或学名（可选）<input id="plantName" maxlength="120" placeholder="例如：月季或 Rosa chinensis"></label><label class="field" for="description"><span>还有哪些特征？<small>可选，也可只提交描述</small></span><textarea id="description" maxlength="6000" rows="3" placeholder="例如：在成都拍摄，叶片对生，白色小花；也可以补充上一轮没拍清的特征。"></textarea></label><label class="consent"><input id="consent" type="checkbox"><span id="consent-label">同意将本轮照片、描述及当前记录的上一轮结果发送至已配置的中国内地视觉服务，用于此次识别。</span></label><label class="consent"><input id="refine-cultivar" type="checkbox"><span>品种精查 <small>有新比对资料时，最多额外调用一次视觉模型。</small></span></label><div class="submit-row"><p id="quota" class="muted">识别结果是参考线索，不能替代实物核对。</p><button id="submit" class="button" type="submit">开始识别</button><button id="cancel" type="button" class="subtle" hidden>停止等待</button></div></form></section>
 </section>
 <p id="notice" role="status" class="notice"></p>
 <a id="resume-identification" class="button pick" href="/plant-id/" hidden>补充识别</a>
 <section id="results" aria-live="polite" aria-label="识别结果"></section><p class="footnote">候选百分比是基于现有证据的主观估计，未经统计校准。照片识别不能确认食用、药用或宠物接触的安全性。</p></main>
 
 <dialog id="sample-result" aria-labelledby="sample-title">
- <form method="dialog"><h2 id="sample-title">????????</h2>
- <p class="muted">???? ? ????</p>
- <h3>????? <i>Drosera ordensis</i></h3>
- <p>??????????????????????</p>
+ <form method="dialog"><h2 id="sample-title">怎么看识别结果？</h2>
+ <p class="muted">教学示例 · 候选植物</p>
+ <h3>银匙茅膏菜 <i>Drosera ordensis</i></h3>
+ <p>先对照叶片和腺毛。仅凭叶形，还不能确定到种。</p>
  <div class="sample-tabs">
-  <button type="button" aria-pressed="true">????</button>
-  <button type="button" aria-pressed="false">????</button>
-  <button type="button" aria-pressed="false">????</button>
+  <button type="button" aria-pressed="true">判断依据</button>
+  <button type="button" aria-pressed="false">怎么区分</button>
+  <button type="button" aria-pressed="false">补拍建议</button>
  </div>
- <p>??????????????????????????????????</p>
- <p hidden>????????????????????????????????????</p>
- <p hidden>??????????????????????????????????????????</p>
- <button class="button">????</button></form>
+ <p>叶片从中心向外展开，叶端的腺毛带有黏液，这些特征支持茅膏菜属的判断。</p>
+ <p hidden>叶色易受光照影响。重点看叶柄白色绒毛的密度、分布和叶柄与捕虫叶的连接处。</p>
+ <p hidden>从正上方拍完整叶丛，再从侧面靠近叶柄基部，对焦白色绒毛。若正在开花，也可以拍下花序。</p>
+ <button class="button">我知道了</button></form>
 </dialog>
 <dialog id="auth"><div class="id-auth-frame"><div class="id-auth-art"><img src="/plant-id/icon.svg" width="96" height="96" alt=""></div><form id="auth-form"><div class="dialog-heading"><h2 id="auth-title">登录识植助手</h2><button id="auth-close" type="button" class="subtle" aria-label="关闭">关闭</button></div><p class="muted">这是独立应用，请使用识植助手账号。植藏的账号和植物档案不会转入这里。</p><label class="field">账号<input id="username" name="username" autocomplete="username" required pattern="[A-Za-z0-9_]{3,32}" minlength="3" maxlength="32" placeholder="3 至 32 位字母、数字或下划线"></label><label class="field">密码<input id="password" name="password" type="password" autocomplete="current-password" minlength="6" maxlength="256" required placeholder="至少 6 个字符"></label><p id="auth-error" class="notice" role="alert"></p><button id="auth-submit" class="button" type="submit">登录</button><button id="auth-toggle" class="subtle" type="button">没有识植助手账号？注册</button></form></div></dialog>
 <dialog id="ask-dialog" aria-labelledby="ask-title">

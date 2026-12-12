@@ -321,7 +321,7 @@ dialog{background:#fcfbf7;border-color:var(--line);border-radius:18px}
 }
 @media(prefers-reduced-motion:reduce){.card-photo,.care-row,.source-row{transition:none!important;transform:none!important}}
 
-/* ???????????????????????? */
+/* 两端共用磨砂材质 */
 body{
  --paper-glass:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
  --paper-shadow:inset 0 1px 1px #fffe,0 2px 4px #3a503713,0 8px 19px -6px #344c3830;
@@ -364,7 +364,7 @@ body::before{
 }
 @media(max-width:760px){
  body{background:linear-gradient(162deg,#f5efde,#fcf9f0 47%,#ecf0e4);min-height:100vh}
- /* ?????????????????????????? */
+ /* 上下插画分开渐隐 */
  body::before,body::after{
   content:"";position:fixed;pointer-events:none;z-index:-1;
   inset:0 0 auto;height:min(49vw,48%);opacity:.57;
@@ -376,10 +376,20 @@ body::before{
   inset:auto 0 0;background-position:center bottom;opacity:.52;
   mask-image:linear-gradient(to top,black,#0009 37%,transparent);
  }
- .plant-card,.care-row,.source-row{
-  background:linear-gradient(135deg,#ffffffef,#fffcf4dc);
+ .sidebar{
+  background:transparent;box-shadow:none;border:0;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
  }
- .sidebar{background:#fffef8da}
+ .primary-nav{
+  inset:auto 12px calc(10px + env(safe-area-inset-bottom));
+  padding:6px;gap:2px;border-radius:28px;
+  background:#fffef9ed;border:1px solid #ffffffbd;box-shadow:var(--paper-shadow);
+ }
+ @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .primary-nav{background:var(--paper-glass);-webkit-backdrop-filter:blur(10px) saturate(115%);backdrop-filter:blur(10px) saturate(115%)}
+ }
+ .sidebar .primary-nav .nav{padding-inline:4px;min-height:44px}
+ .main>main{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
 }
 
 .plant-card{border-radius:22px;padding:10px}
