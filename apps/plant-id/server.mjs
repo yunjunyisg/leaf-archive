@@ -174,6 +174,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
  files.set('admin/books',['admin.html','text/html; charset=utf-8']);
  files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
+ files.set('rain-paper.webp',['rain-paper.webp','image/webp']);
  for(const n of [0,5,14,18,21,31,42,54,63,72,77,84])files.set('waiting-icons/plant-'+n+'.webp',['waiting-icons/plant-'+n+'.webp','image/webp']);
  for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
  function comparisonPhoto(names,images){

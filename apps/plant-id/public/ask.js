@@ -344,27 +344,20 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   const plantSlot=document.createElement('span');
   plantSlot.className='ask-typing-plant';
   plantSlot.setAttribute('aria-hidden','true');
-  let typingStopped=false,typingIdx=Math.floor(Math.random()*typingIcons.length);
-  const reducedMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function showNextTypingPlant(){
-   if(typingStopped||!plantSlot.isConnected)return;
-   const src=typingIcons[typingIdx%typingIcons.length];
-   typingIdx+=1+Math.floor(Math.random()*3);
-   const img=document.createElement('img');
-   img.className='ask-typing-icon';
-   img.src=src;
-   img.alt='';
-   img.style.setProperty('--rot',((Math.random()-.5)*12).toFixed(1)+'deg');
-   plantSlot.replaceChildren(img);
-  }
+  let typingIdx=Math.floor(Math.random()*typingIcons.length);
+  const typingImage=document.createElement('img');
+  typingImage.className='ask-typing-icon';
+  typingImage.alt='';
+  typingImage.src=typingIcons[typingIdx];
+  typingImage.addEventListener('animationiteration',()=>{
+   typingIdx=(typingIdx+1+Math.floor(Math.random()*(typingIcons.length-1)))%typingIcons.length;
+   typingImage.src=typingIcons[typingIdx];
+  });
+  plantSlot.append(typingImage);
   typingBody.append(plantSlot);
   typingBubble.append(typingTitle,typingBody);
   messages.append(typingBubble);
-  showNextTypingPlant();
-  const typingTimer=reducedMotion?null:setInterval(showNextTypingPlant,1550);
   function stopTyping(){
-   typingStopped=true;
-   if(typingTimer)clearInterval(typingTimer);
    current.signal.removeEventListener('abort',stopTyping);
    typingBubble.remove();
   }

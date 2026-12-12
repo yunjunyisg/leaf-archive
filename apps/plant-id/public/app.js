@@ -23,12 +23,21 @@ function makeLoginAction(){
 }
 function clearPrivate(){suggestionDialog.close();plantQuestion.close();plantQuestion.configure([],[]);state.epoch++;historyRequest++;chatsRequest++;if(state.controller)state.controller.abort();state.controller=null;state.user=null;applyRoleNav(null,false);state.threadId='';state.openingRecord=null;resumeLink.hidden=true;state.busy=false;clearPhotos();$('#results').replaceChildren();$('#description').value='';$('#plantName').value='';$('#consent').checked=false;$('#refine-cultivar').checked=false;$('#history-clear').hidden=true;$('#history-list').replaceChildren(createEmptyCard('notebook','登录后查看你的识别记录','每次拍下的植物与辨别依据都会留在这里，方便以后翻看或继续追问。',makeLoginAction()));$('#chat-search').value='';$('#chat-start-plant').value='';$('#chats-list').replaceChildren(createEmptyCard('chat','登录后开启你的植物会话','把每种植物的对话与观察记忆分门别类收好，随时接着聊。',makeLoginAction()));$('#account').textContent='登录 / 注册';$('#quota').textContent='识别结果是参考线索，不能替代实物核对。';setBusy(false)}
 async function session(){const token=state.epoch,data=await api('session');if(token!==state.epoch)return data;if(state.user&&(!data.user||data.user.id!==state.user.id))clearPrivate();state.user=data.user;applyRoleNav(data.user,data.isLibraryAdmin);plantQuestion.configure(data.askProviders||[],data.savedAskProviders||[]);state.configured=data.configured;state.registration=data.registration;$('#consent-label').textContent='同意将本轮照片、名称、描述及当前记录的上一轮结果发送至'+data.provider+'中国内地视觉服务。填写的中文名称可能用于查询 iNaturalist 俗名。';$('#account').textContent=data.user?data.user.username:'登录 / 注册';const modelEl=$('#model-status');if(modelEl){modelEl.dataset.ready=String(Boolean(data.configured));modelEl.textContent=data.configured?'识别服务就绪 · '+data.model:'视觉服务暂未开通，配置后可用';}const greetEl=$('#identify-greeting');if(greetEl)greetEl.textContent=greetingPeriod()+'，'+(data.user?data.user.username+'，':'')+'拍一张植物照片或说说它的样子，一起看看它是谁。';$('#quota').textContent=data.user?'站内不限每日识别次数，仍受模型服务额度和并发限制。':'登录后可保存自己的识别文字记录。';return data}
-if($('#try-sample')){$('#try-sample').onclick=()=>{if(state.busy)return;$('#description').value='叶缘有红色腺毛，呈莲座状贴地生长，花梗细长且顶端略微卷曲';$('#description').focus();notice('已填入一条描述示例，可补充照片或直接修改后开始识别。');};}
+if($('#try-sample')){
+ const sample=$('#sample-result');
+ const tabs=sample.querySelectorAll('.sample-tabs button');
+ const panels=sample.querySelectorAll('.sample-tabs ~ p');
+ function selectSample(index){
+  tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===index)));
+  panels.forEach((panel,i)=>panel.hidden=i!==index);
+ }
+ tabs.forEach((tab,i)=>tab.onclick=()=>selectSample(i));
+ $('#try-sample').onclick=()=>{selectSample(0);sample.showModal()};
+}
 function setBusy(busy){state.busy=busy;$('#submit').disabled=busy||state.preparing>0;$('#submit').textContent=busy?'正在观察与比较…':state.threadId?'更新识别':'开始识别';$('#cancel').hidden=!busy;$('#photos').disabled=busy;for(const button of document.querySelectorAll('#previews .remove'))button.disabled=busy;for(const button of document.querySelectorAll('#history-list button,#chats-list button'))button.disabled=busy;$('#results').setAttribute('aria-busy',String(busy))}
 function showAuth(){state.mode='login';renderAuth();if(!$('#auth').open)$('#auth').showModal()}
 function renderAuth(){$('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';$('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';$('#auth-toggle').hidden=!state.registration;$('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';$('#password').autocomplete=state.mode==='login'?'current-password':'new-password';$('#auth-error').textContent=''}
 const waitingIcons=[0,5,14,18,21,31,42,54,63,72,77,84].map(n=>'/plant-id/waiting-icons/plant-'+n+'.webp');
-const waitingSlots=[[16,36],[33,68],[50,30],[67,66],[84,38],[24,72],[44,62],[60,28],[76,70]];
 const waitingStageTexts=['正在细看叶片脉络与整体株型…','正在比对相近种属与易混特征…','正在整理区分要点与补拍建议…'];
 function createWaitingStage(){
  const box=el('section',undefined,'twinkle-stage');
@@ -39,37 +48,19 @@ function createWaitingStage(){
  const sub=el('small','识别通常需要十几秒，小植物们先出来陪你等一会儿');
  caption.append(stageText,sub);
  box.append(field,caption);
- let slotIdx=Math.floor(Math.random()*waitingSlots.length),iconIdx=Math.floor(Math.random()*waitingIcons.length),stageIdx=0,stopped=false;
- const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- const spawn=(initialDelay)=>{
-  if(stopped||!field.isConnected)return;
-  const slot=waitingSlots[slotIdx%waitingSlots.length];
-  slotIdx+=1+Math.floor(Math.random()*2);
-  const src=waitingIcons[iconIdx%waitingIcons.length];
-  iconIdx+=1+Math.floor(Math.random()*3);
-  const img=document.createElement('img');
-  img.className='twinkle-icon';
-  img.src=src;
-  img.alt='';
-  const jx=(Math.random()-.5)*8,jy=(Math.random()-.5)*10;
-  img.style.left=Math.max(10,Math.min(90,slot[0]+jx))+'%';
-  img.style.top=Math.max(22,Math.min(80,slot[1]+jy))+'%';
-  img.style.setProperty('--rot',((Math.random()-.5)*14).toFixed(1)+'deg');
-  if(initialDelay)img.style.animationDelay=initialDelay;
-  field.append(img);
-  if(!reduced)setTimeout(()=>{if(img.parentNode)img.remove()},4700);
- };
- spawn('-2.4s');spawn('-1.1s');spawn('-0.3s');
- const iconTimer=reduced?null:setInterval(()=>spawn(''),1550);
- const textTimer=setInterval(()=>{
-  if(stopped||!box.isConnected)return;
+ let iconIdx=Math.floor(Math.random()*waitingIcons.length),stageIdx=0;
+ const img=document.createElement('img');
+ img.className='twinkle-icon';
+ img.alt='';
+ img.src=waitingIcons[iconIdx];
+ field.append(img);
+ img.addEventListener('animationiteration',()=>{
+  iconIdx=(iconIdx+1+Math.floor(Math.random()*(waitingIcons.length-1)))%waitingIcons.length;
+  img.src=waitingIcons[iconIdx];
   stageIdx=(stageIdx+1)%waitingStageTexts.length;
   stageText.textContent=waitingStageTexts[stageIdx];
- },4500);
- return {
-  node:box,
-  stop(){stopped=true;if(iconTimer)clearInterval(iconTimer);clearInterval(textTimer);box.remove();}
- };
+ });
+ return {node:box,stop(){box.remove()}};
 }
 $('#account').onclick=()=>{if(!state.user)return showAuth();location.href='/plant-id/account'};const railBottom=$('.id-side-bottom');if(railBottom)railBottom.onclick=event=>{if(!state.user){event.preventDefault();showAuth()}};$('#auth-close').onclick=()=>$('#auth').close();$('#auth').addEventListener('close',()=>{$('#password').value=''});$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
 $('#auth-form').onsubmit=async event=>{event.preventDefault();const token=state.epoch;$('#auth-submit').disabled=true;$('#auth-toggle').disabled=true;try{const data=await api(state.mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('#username').value,password:$('#password').value})});if(token!==state.epoch)return;state.epoch++;state.user=data.user;$('#auth').close();await loadPage()}catch(error){$('#auth-error').textContent=error.message}finally{$('#auth-submit').disabled=false;$('#auth-toggle').disabled=false}};

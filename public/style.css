@@ -320,3 +320,67 @@ dialog{background:#fcfbf7;border-color:var(--line);border-radius:18px}
  .card-photo{height:132px}
 }
 @media(prefers-reduced-motion:reduce){.card-photo,.care-row,.source-row{transition:none!important;transform:none!important}}
+
+/* ???????????????????????? */
+body{
+ --paper-glass:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
+ --paper-shadow:inset 0 1px 1px #fffe,0 2px 4px #3a503713,0 8px 19px -6px #344c3830;
+ background:#faf8ee;
+ isolation:isolate;
+}
+body::before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+ background:url('/orchid-paper.webp') center/100% 100% no-repeat;
+ opacity:.39;
+}
+.sidebar,.plant-card,.secondary,.view-switch,.export,.care-row,.source-row{
+ background:rgba(255,254,249,.9);
+ border:1px solid #ffffffbd;
+ box-shadow:var(--paper-shadow);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ .sidebar,.plant-card,.secondary,.view-switch,.export,.care-row,.source-row{
+  background:var(--paper-glass);
+  -webkit-backdrop-filter:blur(10px) saturate(115%);
+  backdrop-filter:blur(10px) saturate(115%);
+ }
+}
+.primary,.sidebar .primary-nav .nav.active,.sidebar .secondary-nav .nav.active{
+ background:linear-gradient(155deg,#42725bf2,#114c38eb 70%,#36654deb);
+ color:white;border:1px solid #ffffff80;border-radius:999px;
+ box-shadow:inset 0 1px 1px #ffffff87,0 3px 9px #22473632,0 9px 18px -7px #22473644;
+}
+.search input,.toolbar select{
+ background:#fffefaab;border:1px solid #fffe;border-radius:15px;
+ box-shadow:inset 0 1px 4px #475c4314,0 4px 12px #4e543911;
+}
+@media(min-width:761px){
+ .sidebar{width:calc(100% - 32px);margin:12px auto;top:10px;border-radius:28px}
+}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ .plant-card:hover,.primary:hover,.secondary:hover{
+  transform:translateY(-2px);box-shadow:0 9px 21px -6px #344c383d;
+ }
+}
+@media(max-width:760px){
+ body{background:linear-gradient(162deg,#f5efde,#fcf9f0 47%,#ecf0e4);min-height:100vh}
+ /* ?????????????????????????? */
+ body::before,body::after{
+  content:"";position:fixed;pointer-events:none;z-index:-1;
+  inset:0 0 auto;height:min(49vw,48%);opacity:.57;
+  background:url('/orchid-paper.webp') center top/100% auto no-repeat;
+  mask-image:linear-gradient(black,#000a 44%,transparent);
+  transform:scaleX(-1);
+ }
+ body::after{
+  inset:auto 0 0;background-position:center bottom;opacity:.52;
+  mask-image:linear-gradient(to top,black,#0009 37%,transparent);
+ }
+ .plant-card,.care-row,.source-row{
+  background:linear-gradient(135deg,#ffffffef,#fffcf4dc);
+ }
+ .sidebar{background:#fffef8da}
+}
+
+.plant-card{border-radius:22px;padding:10px}
+.sidebar .nav.active .count{color:white;background:#ffffff24}

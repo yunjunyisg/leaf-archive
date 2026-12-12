@@ -2,6 +2,7 @@ import taxonomyGesturesJs from '../public/taxonomy-gestures.js?raw';
 import taxonomyEditorJs from '../public/taxonomy-editor.js?raw';
 import photoDateJs from '../shared/photo-date.js?raw';
 import choiceLayoutJs from '../shared/choice-layout.js?raw';
+import orchidPaper from '../public/orchid-paper.webp';
 import mapRelief from '../public/map-relief.webp';
 import {migrationDownloads} from './migration-downloads.js';
 import {migrationPhoto} from './migration-photos.js';
@@ -187,6 +188,7 @@ if(u.pathname==='/origins'||u.pathname==='/origins/')return new Response(originM
 if(u.pathname.startsWith('/map-boundaries/')){const countryMatch=/^\/map-boundaries\/admin1\/([A-Z]{2})\.json$/.exec(u.pathname);const data=(countryMatch?admin1Countries[countryMatch[1]]:null)||{'/map-boundaries/admin1.json':admin1Json,'/map-boundaries/US-counties.json':usCountiesJson,'/map-boundaries/AU-admin2.json':auCountiesJson}[u.pathname];if(data)return publicBinary(request,data,'application/json; charset=utf-8',{'Content-Encoding':'gzip','Cache-Control':'public, max-age=3600, no-transform'});}
 if(u.pathname==='/origin-map.js')return publicAsset(request,originMapJs,'text/javascript; charset=utf-8');
 if(u.pathname==='/origin-map.css')return publicAsset(request,originMapCss,'text/css; charset=utf-8');
+if(u.pathname==='/orchid-paper.webp')return publicAsset(request,orchidPaper,'image/webp',true);
 if(u.pathname==='/map-relief.webp')return publicAsset(request,mapRelief,'image/webp',true);
 if(u.pathname==='/map-licenses.txt')return new Response(mapLicenses,{headers:{'Content-Type':'text/plain; charset=utf-8'}});
 if(u.pathname==='/leaflet.css')return publicAsset(request,leafletCss,'text/css; charset=utf-8');
