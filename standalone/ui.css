@@ -93,3 +93,35 @@
  .ui-admin-nav-title,.ui-admin .ui-admin-nav .ui-admin-account{display:none}
 }
 .ui-delete form>button{background:#934936;border-color:#934936}
+
+body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee;--art:url('/orchid-paper.webp')}
+[data-paper=pencil] body.ui-account,[data-paper=pencil] body.ui-admin{background:#fff5eb;--art:url('/meadow-paper.png')}
+body.ui-account::before,body.ui-admin::before{
+ content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
+ background:var(--art) center/100% 100% no-repeat;opacity:.56;
+}
+@media(max-width:760px){
+ body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
+  content:"";position:fixed;top:0;right:0;bottom:auto;left:0;inset:0 0 auto;pointer-events:none;z-index:-1;
+  height:44%;height:min(49vw,48%);background:var(--art) center top/100% auto no-repeat;
+  opacity:.65;-webkit-mask-image:linear-gradient(black,transparent);mask-image:linear-gradient(black,transparent);
+ }
+ body.ui-account::after,body.ui-admin::after{top:auto;bottom:0;inset:auto 0 0;background-position:center bottom;-webkit-mask-image:linear-gradient(to top,black,transparent);mask-image:linear-gradient(to top,black,transparent)}
+}
+
+/* 使用实际底片作预览，当前项同时显示对勾 */
+.paper-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.paper-options button[data-paper-option]{
+ position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;
+ height:128px;height:clamp(110px,22vw,148px);padding:12px;border-radius:16px;border:2px solid transparent;
+ background:linear-gradient(0deg,#fffef8fa,transparent 78%),var(--sample) center 72%/cover;
+ color:#183d32;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1px #254c3726;
+}
+.paper-options [data-paper-option=pencil]{--sample:url('/meadow-paper.png')}
+.paper-options [data-paper-option=watercolor]{--sample:url('/orchid-paper.webp')}
+.paper-options button[aria-pressed=true]{border-color:#34674b}
+.paper-options button[aria-pressed=true]::after{content:'✓';position:absolute;right:8px;top:8px;border-radius:50%;width:24px;line-height:24px;background:#22553c;color:white;text-align:center}
+.paper-options button:focus-visible{outline:3px solid #b56d1f;outline-offset:3px}
+.paper-options span{font-size:16px;font-weight:700}
+.paper-options small{font-size:13px;color:#385346}
+#paper-note{font-size:13px;line-height:1.6;margin:0}

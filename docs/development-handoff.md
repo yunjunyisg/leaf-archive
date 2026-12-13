@@ -2,6 +2,13 @@
 
 Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。接手时先核对工作区及远端提交，再根据这里的记录确认还需要验证什么。需要讨论背景时，在有访问权限的一端查看同名会话。
 
+## 2026-12-13 · paper-styles-20261213（植藏 & 识植助手 1.0.57 双风格底片切换）
+
+- 接入用户确认的新彩铅底片（植藏 `public/meadow-paper.png` 晨露湿地、识植助手 `apps/plant-id/public/forest-paper.png` 林下猪笼草，均与原水彩底片对齐为 `1254×1254`），同时完整保留原版水彩底片（`orchid-paper.webp`、`rain-paper.webp`）。
+- 两个应用均在「我的 → 界面样式」新增双风格底片切换卡片（默认显示彩铅图鉴，点按实时切换并通过 `localStorage` 键 `leaf.paper.v1` 在同源两个应用间共享、刷新与跨标签同步）；`standalone/ui.css` 展开 `:is()` 为旧浏览器兼容选择器并补齐 `inset`/`clamp` 回退，`compat.js` 使用经典 `for` 循环与判空逻辑（同步更新 `public/compat.js`），全部改动文件均未超过 600 行。
+- 验证：语法与 `?.`/`??` 旧浏览器兼容扫描通过；实测两应用新旧底片路由返回 `200` 与有效 PNG/WebP 字节头及「我的」切换标记；识植助手 53 项测试 51 项通过、2 项因缺 Poppler 跳过，植藏构建及 `application-entry.mjs`、`editor-pages.mjs`、`profile.mjs`、`admin.mjs` 23 项全部通过（合计 74 项通过、0 失败）。
+- 桌面更新包：`leaf-archive-full-update-paper-20261213.tar.gz`（632 项，含完整全球地图边界与新底片资源摘要）与 `plant-id-web-v1.0.57.tar.gz`（87 项）全部通过 SHA-256 与 LF 换行校验，两个被替代的桌面旧服务端包已移入回收站。线上服务器尚未部署（无本机可用 SSH 密钥），待上传安装。
+
 ## 2026-12-13 · names-20261213
 
 - 植藏与识植助手（1.0.56）注册均须填写登录账号和用户名。“我的”可修改用户名，登录账号和数据归属保持不变。识植助手旧账号无资料行时显示原登录账号。账号库保持独立。

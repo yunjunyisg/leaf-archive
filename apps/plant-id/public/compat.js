@@ -171,3 +171,47 @@
   });
  }
 })();
+
+// 两个独立安装包共用同源外观偏好，只保存样式名。
+(function () {
+ var key = 'leaf.paper.v1';
+ var root = document.documentElement;
+ function apply(value) {
+  var style = value === 'watercolor' ? 'watercolor' : 'pencil';
+  root.setAttribute('data-paper', style);
+  var buttons = document.querySelectorAll('[data-paper-option]');
+  for (var i = 0; i < buttons.length; i++) {
+   buttons[i].setAttribute('aria-pressed', String(buttons[i].getAttribute('data-paper-option') === style));
+  }
+ }
+ function restore() {
+  try { apply(localStorage.getItem(key)); }
+  catch (_) { apply(root.getAttribute('data-paper')); }
+ }
+ restore();
+ document.addEventListener('DOMContentLoaded', function () {
+  apply(root.getAttribute('data-paper'));
+  var buttons = document.querySelectorAll('[data-paper-option]');
+  for (var i = 0; i < buttons.length; i++) {
+   (function (button) {
+    button.addEventListener('click', function () {
+     var style = button.getAttribute('data-paper-option');
+     apply(style);
+     var note = document.getElementById('paper-note');
+     try {
+      localStorage.setItem(key, style);
+      if (note) note.textContent = '已保存，同一浏览器中的两个应用都会使用此样式。';
+     } catch (_) {
+      if (note) note.textContent = '当前无法保存偏好，本页已切换。';
+     }
+    });
+   })(buttons[i]);
+  }
+ });
+ window.addEventListener('storage', function (event) {
+  if (event.key === key || event.key === null) restore();
+ });
+ window.addEventListener('pageshow', function (event) {
+  if (event.persisted) restore();
+ });
+})();

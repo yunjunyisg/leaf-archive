@@ -394,3 +394,10 @@ body::before{
 
 .plant-card{border-radius:22px;padding:10px}
 .sidebar .nav.active .count{color:white;background:#ffffff24}
+[data-paper=pencil] body{background:#fff5eb}
+[data-paper=pencil] body::before,[data-paper=pencil] body::after{
+ background-image:url('/meadow-paper.png');transform:none;opacity:.64;
+}
+@media(max-width:760px){
+ [data-paper=pencil] body::after{opacity:.8}
+}
