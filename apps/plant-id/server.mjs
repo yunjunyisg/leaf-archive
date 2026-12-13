@@ -1,31 +1,28 @@
 import http from 'node:http';
 import {Readable} from 'node:stream';
 import {DatabaseSync} from 'node:sqlite';
-import {mkdirSync,readFileSync,readdirSync,chmodSync,realpathSync,existsSync,rmSync} from 'node:fs';
-import {open,rm,statfs,mkdir} from 'node:fs/promises';
-import {join,resolve} from 'node:path';
-import {randomBytes,randomUUID,createHash,scrypt as scryptCallback,timingSafeEqual} from 'node:crypto';
-import {promisify} from 'node:util';
+import {mkdirSync,chmodSync,realpathSync,existsSync} from 'node:fs';
+import {join} from 'node:path';
+import {randomUUID,createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import {identify,recognizeText,modelConfiguration,summarizeMaterial} from './model.mjs';
+import {identify,recognizeText,modelConfiguration} from './model.mjs';
 import {enrichIdentification,findKnowledge,knowledgeContext,reviewPlantNames} from './knowledge.mjs';
 import {createReferences} from './references.mjs';
 import {comparisonEntries,comparisonContext,attachComparisons} from './cultivar-comparison.mjs';
 import {createPlantChats,threadPlantIdentity} from './chats.mjs';
 import {createObservations,observationSubject} from './observations.mjs';
-import {createPlantSources,localFacts,localPhotos,localPhotoFiles} from './plant-sources.mjs';
+import {createPlantSources,localFacts,localPhotos} from './plant-sources.mjs';
 import {createDshAnswer} from './dsh/ask.mjs';
 import {createAskCredentials} from './dsh/credentials.mjs';
 import {askProviderRegistry,publicAskProviders,routeForQuestion,validApiKey} from './dsh/providers.mjs';
 import {knowledgeMcp,plantKnowledge} from './dsh/mcp.mjs';
 import {createArchiveTaxonomy} from './archive-taxonomy.mjs';
-import {createMaterials,imageMime,materialUploadLimit} from './materials.mjs';
-import {createBookIndex} from './book-index.mjs';
-import {createSourceCatalog} from './source-catalog.mjs';
-import {readPublicSource,sourceUrl} from './material-sources.mjs';
-const scrypt=promisify(scryptCallback),hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
-const bookUploadLimit=1024*1024*1024,bookUploadChunkLimit=4*1024*1024;
-const uploadUrl=value=>typeof value==='string'&&/^upload:\/\/[a-f0-9-]{36}\/[^#\s]+$/i.test(value);
+import {createMaterials,imageMime} from './materials.mjs';
+import {readPublicSource} from './material-sources.mjs';
+const hash=value=>createHash('sha256').update(value).digest('hex'),base='/plant-id/';
+import {createAccounts} from './accounts.mjs';
+import {createLibraryRoutes} from './library-routes.mjs';
+import {createPublicPages} from './public-pages.mjs';
 const fail=(message,status=400,code)=>Object.assign(Error(message),{status,code});
 const plainReply=text=>text.replace(/!\[[^\]\n]*\]\([^\n]*?\)/g,'')
  .replace(/\[([^\]\n]+)\]\(https?:\/\/[^\s)]+\)/g,'$1')
@@ -33,10 +30,9 @@ const plainReply=text=>text.replace(/!\[[^\]\n]*\]\([^\n]*?\)/g,'')
 const turnRound=(previous,stored)=>Number.isSafeInteger(stored)&&stored>previous?stored:previous+1;
 const positive=(value,fallback)=>{const n=Number(value??fallback);if(!Number.isInteger(n)||n<1||n>100000)throw Error('识别限额配置无效');return n};
 async function body(request,limit){const reader=request.body?.getReader();if(!reader)return new Uint8Array();let size=0,parts=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw fail('提交内容过大，请减少照片或文字',413)}parts.push(value)}}finally{reader.releaseLock()}return Buffer.concat(parts)}
-const filingFooter='<footer class="site-filing"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">蜀ICP备2026066760号</a></footer>';
 export function createPlantId({dataDirectory,origin='https://gloriouscarnivorousplants.top',env=process.env,fetchImpl=fetch,referenceFetch=fetch,now=Date.now,dshAnswer,archiveSocket,materialSourceReader=readPublicSource,bookDownloader}={}){
  const site=new URL(origin);if(site.origin!==origin||!['https:','http:'].includes(site.protocol)||site.protocol==='http:'&&!['localhost','127.0.0.1'].includes(site.hostname))throw Error('应用来源必须是 HTTPS 域名');
- const config=modelConfiguration(env),concurrency=positive(env.PLANT_ID_CONCURRENCY,2),secure=site.protocol==='https:',cookieName=secure?'__Secure-plant_id_session':'plant_id_session',cookie=value=>`${cookieName}=${value}; Path=${base}; HttpOnly; SameSite=Strict; ${secure?'Secure; ':''}Max-Age=${value?604800:0}`;
+ const config=modelConfiguration(env),concurrency=positive(env.PLANT_ID_CONCURRENCY,2),secure=site.protocol==='https:';
  if(!dataDirectory)throw Error('请配置独立应用的数据目录');mkdirSync(dataDirectory,{recursive:true,mode:0o700});chmodSync(dataDirectory,0o700);
  const sql=new DatabaseSync(join(dataDirectory,'plant-id.sqlite'));sql.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA busy_timeout=5000;
  CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT NOT NULL UNIQUE,password TEXT NOT NULL,created INTEGER NOT NULL);
@@ -57,7 +53,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  CREATE INDEX IF NOT EXISTS care_note_scope ON care_notes(thread,owner,subject,created);
  CREATE UNIQUE INDEX IF NOT EXISTS care_note_unique ON care_notes(thread,owner,subject,note);
 `);chmodSync(join(dataDirectory,'plant-id.sqlite'),0o600);
- const active=new Set(),rates=new Map();let authJobs=0;
+ const active=new Set(),rates=new Map();
  function limit(key,max,span){let entry=rates.get(key);if(!entry||entry.until<=now())entry={count:0,until:now()+span};entry.count++;rates.delete(key);rates.set(key,entry);if(rates.size>2000)rates.delete(rates.keys().next().value);if(entry.count>max)throw fail('操作过于频繁，请稍后重试',429)}
  const references=createReferences(referenceFetch);
  const archiveTaxonomy=createArchiveTaxonomy(archiveSocket);
@@ -67,7 +63,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const askProviders=askProviderRegistry(env);
  const askCredentials=createAskCredentials(sql,dataDirectory);
  const dshAvailable=Boolean(dshAnswer)||existsSync(join(dshDirectory,'node_modules/@deepseek-ai/dsh-sdk-client/package.json'));
- let asking=false,publishing=false,learning=false;
+ let asking=false;
  const historyLimit=10;
  const savedRounds=sql.prepare("SELECT json_extract(answer,'$.round') AS round FROM turns WHERE thread=? AND owner=? ORDER BY created,rowid");
  const lastTurn=sql.prepare('SELECT id,description,answer FROM turns WHERE thread=? AND owner=? ORDER BY created DESC,rowid DESC LIMIT 1');
@@ -78,24 +74,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
  const observations=createObservations(sql,now);
  const chats=createPlantChats(sql,now);
  const materials=createMaterials(sql,now);
- const bookUploadDirectory=join(dataDirectory,'book-uploads');
- const books=createBookIndex(sql,{materials,config,fetchImpl,now,download:bookDownloader,uploadDirectory:bookUploadDirectory});
- if(existsSync(bookUploadDirectory)){
-  const activeBookUploads=books.activeUploadDirs();
-  for(const entry of readdirSync(bookUploadDirectory,{withFileTypes:true})){
-   const full=resolve(bookUploadDirectory,entry.name);
-   if(!activeBookUploads.has(full))rmSync(full,{recursive:true,force:true});
-  }
- }
- const bookUploads=new Map();
- const dropBookUpload=id=>{
-  const session=bookUploads.get(id);
-  if(!session)return;
-  bookUploads.delete(id);
-  void rm(session.dir,{recursive:true,force:true}).catch(()=>{});
- };
  const materialEvidenceFor=names=>[...books.evidence(names),...materials.evidence(names)].slice(0,8);
- const sourceCatalog=createSourceCatalog(sql);
  function questionRecord(owner,{chatId=null,threadId=null,turnId=null,candidateIndex}){
   const fromChat=id=>{
    if(!recordId(id))throw fail('植物会话编号无效',400,'ask_record_required');
@@ -166,78 +145,12 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   for(const {owner} of sql.prepare('SELECT DISTINCT owner FROM threads').all())pruneOwner(owner);
   sql.exec('COMMIT');
  }catch(error){sql.exec('ROLLBACK');sql.close();throw error}
- function account(request){const raw=request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1);if(!raw||!/^[a-f0-9]{64}$/.test(raw))return null;return sql.prepare('SELECT users.id,users.username FROM sessions JOIN users ON users.id=sessions.owner WHERE sessions.token=? AND sessions.expires>?').get(hash(raw),now())||null}
  const json=(value,status=200,extra={})=>Response.json(value,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',...extra}});
- const files=new Map([['', ['index.html','text/html; charset=utf-8']],['compat.js',['compat.js','text/javascript; charset=utf-8']],['botanical-art.js',['botanical-art.js','text/javascript; charset=utf-8']],['app.js',['app.js','text/javascript; charset=utf-8']],['style.css',['style.css','text/css; charset=utf-8']],['icon.svg',['icon.svg','image/svg+xml']],['apps',['apps.html','text/html; charset=utf-8']],['history',['index.html','text/html; charset=utf-8']],['chats',['index.html','text/html; charset=utf-8']],['contribute',['contribute.html','text/html; charset=utf-8']],['contribute.js',['contribute.js','text/javascript; charset=utf-8']],['account',['account.html','text/html; charset=utf-8']],['account.js',['account.js','text/javascript; charset=utf-8']],['ask.js',['ask.js','text/javascript; charset=utf-8']]]);
- files.set('admin',['admin.html','text/html; charset=utf-8']);
- files.set('admin/sources',['admin.html','text/html; charset=utf-8']);
- files.set('admin/reviews',['admin.html','text/html; charset=utf-8']);
- files.set('admin/books',['admin.html','text/html; charset=utf-8']);
- files.set('admin.js',['admin.js','text/javascript; charset=utf-8']);
- files.set('rain-paper.webp',['rain-paper.webp','image/webp']);
- for(const n of [0,5,14,18,21,31,42,54,63,72,77,84])files.set('waiting-icons/plant-'+n+'.webp',['waiting-icons/plant-'+n+'.webp','image/webp']);
- for(const file of localPhotoFiles)files.set(file,[file,'image/jpeg']);
- function comparisonPhoto(names,images){
-  if(!images.length||images.length>=3)return null;
-  const taxa=[...new Set(names.filter(Boolean))];
-  if(taxa.length!==1)return null;
-  const book=materials.bookPhotos(taxa[0])[0];
-  const local=localPhotos(taxa[0])[0];
-  const stored=book&&materials.bookImage(book.id);
-  const bytes=stored?Buffer.from(stored.bytes):local?readFileSync(new URL('./public'+local.src.slice('/plant-id'.length),import.meta.url)):null;
-  return bytes&&bytes.length<=10*1024*1024-images.reduce((sum,image)=>sum+image.bytes.length,0)?
-   {name:taxa[0],mime:stored?.mime||'image/jpeg',bytes}:null;
- }
- const publicResources=new Map();
- async function plantGallery(name,rank,signal){
-  const photos=[...materials.bookPhotos(name),...localPhotos(name)].slice(0,4);
-  const deadline=AbortSignal.any([signal,AbortSignal.timeout(3500)]);
-  try{
-   const result=await references.gallery(name,rank,deadline);
-   return {photos,reading:result.reading,unavailable:false};
-  }catch{return {photos,unavailable:!photos.length}}
- }
- function selectionFrom(params){
-  return {chatId:params.get('chatId'),threadId:params.get('threadId'),turnId:params.get('turnId'),
-   candidateIndex:params.has('candidateIndex')?Number(params.get('candidateIndex')):undefined};
- }
- function uniqueSources(facts){
-  return [...new Map(facts.filter(fact=>fact.url).map(({title,url})=>[url,{title,url}])).values()];
- }
- function publicResponse(request,path){
-  const [file,type]=files.get(path),html=type.startsWith('text/html');
-  const app=html&&(/\bPlantIdClient\/|\bElectron\/|; wv\)/.test(request.headers.get('User-Agent')||''));
-  const key=path+(app?':client':'');
-  let resource=publicResources.get(key);
-  if(!resource){
-   let content=readFileSync(new URL('./public/'+file,import.meta.url),type.startsWith('image/')&&type!=='image/svg+xml'?null:'utf8');
-   if(app)content=content.replace('class="id-app"','class="id-app id-native"');
-   if(path==='history'){
-    content=content.replace('data-view="identify"','data-view="history"')
-     .replace('<title>植物识别','<title>识别记录')
-     .replaceAll('href="/plant-id/" aria-current="page"','href="/plant-id/"')
-     .replaceAll('class="id-nav-item" href="/plant-id/history"','class="id-nav-item" href="/plant-id/history" aria-current="page"')
-     .replace('id="history" class="history" hidden','id="history" class="history"')
-     .replace('id="identify-view"','id="identify-view" hidden');
-   }
-   if(path==='chats'){
-    content=content.replace('data-view="identify"','data-view="chats"')
-     .replace('<title>植物识别','<title>植物会话')
-     .replaceAll('href="/plant-id/" aria-current="page"','href="/plant-id/"')
-     .replaceAll('class="id-nav-item" href="/plant-id/chats"','class="id-nav-item" href="/plant-id/chats" aria-current="page"')
-     .replace('id="chats" class="history" hidden','id="chats" class="history"')
-     .replace('id="identify-view"','id="identify-view" hidden');
-   }
-   // Avoid a duplicate from proxies configured to insert text before </body>.
-   if(html)content=content.replace(/<\/body>(?=\s*(?:<\/html>)?\s*$)/i,app?'':filingFooter);
-   resource={content,etag:'"'+hash(content)+'"'};
-   publicResources.set(key,resource);
-  }
-  const headers={'Content-Type':type,'Cache-Control':path.startsWith('admin')&&html?'private, no-store':'no-cache','ETag':resource.etag,'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...(html?{Vary:'User-Agent'}:{})};
-  const validators=(request.headers.get('If-None-Match')||'').split(',').map(value=>value.trim().replace(/^W\//,''));
-  if(validators.includes('*')||validators.includes(resource.etag))return new Response(null,{status:304,headers});
-  return new Response(request.method==='HEAD'?null:resource.content,{headers});
- }
+ const accounts=createAccounts({sql,env,now,limit,fail,json,body,hash,secure,base,materials,askCredentials});
+ const {account}=accounts;
+ const library=createLibraryRoutes({sql,dataDirectory,materials,config,fetchImpl,now,bookDownloader,materialSourceReader,fail,json,limit,recordId,body,account});
+ const {books}=library;
+ const {files,publicResponse,plantGallery,selectionFrom,uniqueSources,comparisonPhoto}=createPublicPages({materials,references,hash});
  async function route(request,{ip='local'}={}){
   const url=new URL(request.url);if(url.origin!==origin)return json({error:'请求来源无效'},403);
   if(url.pathname==='/plant-id')return new Response(null,{status:308,headers:{Location:base}});
@@ -271,40 +184,8 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   if(!['GET','POST','DELETE'].includes(request.method))return json({error:'不支持此操作'},405);
   if(request.method!=='GET'&&request.headers.get('Origin')!==origin)return json({error:'请求来源无效'},403);
   if(path==='api/session'&&request.method==='GET'){const user=account(request);return json({user,isLibraryAdmin:materials.isAdmin(user?.id),configured:Boolean(config.key),model:config.model,provider:config.providerName,dshAvailable,askProviders:publicAskProviders(askProviders),savedAskProviders:user?askCredentials.list(user.id):[],historyLimit,registration:env.PLANT_ID_REGISTRATION!=='false'})}
-  if(['api/login','api/register'].includes(path)&&request.method==='POST'){
-   limit('auth:'+ip,25,15*60000);if(authJobs>=4)throw fail('登录服务繁忙，请稍后重试',429);
-   let input;try{input=JSON.parse((await body(request,8192)).toString())}catch(error){if(error.status)throw error;throw fail('账号格式无效')}
-   const username=typeof input.username==='string'?input.username.trim().toLowerCase():'',password=input.password;
-   if(!/^[a-z0-9_]{3,32}$/.test(username)||typeof password!=='string'||password.length<6||password.length>256)throw fail('账号需为 3 至 32 位字母、数字或下划线，密码需为 6 至 256 个字符');
-   authJobs++;try{
-    let user=sql.prepare('SELECT * FROM users WHERE username=?').get(username);
-    if(path==='api/register'){
-     if(env.PLANT_ID_REGISTRATION==='false')throw fail('暂未开放注册',403);limit('register:'+ip,5,86400000);if(user)throw fail('该账号已注册',409);
-     const salt=randomBytes(16).toString('hex'),derived=await scrypt(password,salt,64);user={id:randomUUID(),username};
-     try{sql.prepare('INSERT INTO users VALUES (?,?,?,?)').run(user.id,username,salt+':'+derived.toString('hex'),now())}catch{throw fail('该账号已注册',409)}
-    }else{const [salt,expected]=(user?.password||'missing:'+Buffer.alloc(64).toString('hex')).split(':'),derived=await scrypt(password,salt,64);if(!user||!timingSafeEqual(derived,Buffer.from(expected,'hex')))throw fail('账号或密码错误',401)}
-    sql.prepare('DELETE FROM sessions WHERE expires<=?').run(now());const token=randomBytes(32).toString('hex');sql.prepare('INSERT INTO sessions VALUES (?,?,?)').run(hash(token),user.id,now()+604800000);return json({user:{id:user.id,username}},200,{'Set-Cookie':cookie(token)});
-   }finally{authJobs--}
-  }
+  if(['api/login','api/register'].includes(path)&&request.method==='POST')return accounts.authenticate(path,request,ip);
   const user=account(request);if(!user)return json({error:'请先登录识植助手，植藏账号不能用于此应用'},401);
-  if(path==='api/account'&&request.method==='GET'){
-   const isLibraryAdmin=materials.isAdmin(user.id);
-   const created=sql.prepare('SELECT created FROM users WHERE id=?').get(user.id)?.created||null;
-   const threadCount=sql.prepare('SELECT COUNT(*) AS n FROM threads WHERE owner=?').get(user.id).n;
-   const chatCount=sql.prepare('SELECT COUNT(*) AS n FROM plant_chats WHERE owner=?').get(user.id).n;
-   const observationCount=sql.prepare('SELECT COUNT(*) AS n FROM plant_observations WHERE owner=?').get(user.id).n;
-   const savedAskProviders=askCredentials.list(user.id);
-   if(isLibraryAdmin){
-    const materialCount=sql.prepare('SELECT COUNT(*) AS n FROM library_materials').get().n;
-    const pendingSubmissions=sql.prepare("SELECT COUNT(*) AS n FROM library_submissions WHERE status='pending'").get().n;
-    const pendingEdits=sql.prepare("SELECT COUNT(*) AS n FROM library_edit_requests WHERE status='pending'").get().n;
-    return json({user,isLibraryAdmin:true,created,summary:{threadCount,chatCount,observationCount,materialCount,pendingSubmissions,pendingEdits,savedAskProvidersCount:savedAskProviders.length}});
-   }
-   const submissionRows=sql.prepare('SELECT status,COUNT(*) AS n FROM library_submissions WHERE owner=? GROUP BY status').all(user.id);
-   const submissions={total:0,pending:0,approved:0,rejected:0};
-   for(const row of submissionRows){submissions.total+=row.n;if(row.status in submissions)submissions[row.status]=row.n}
-   return json({user,isLibraryAdmin:false,created,summary:{threadCount,chatCount,observationCount,submissions,savedAskProvidersCount:savedAskProviders.length}});
-  }
   async function readJson(){
    try{
     const input=JSON.parse((await body(request,16384)).toString());
@@ -312,279 +193,11 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
     return input;
    }catch(error){if(error.status)throw error;throw fail('请求格式无效')}
   }
-  function authorizeLibrary(){
-   if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
-   if(!materials.isAdmin(user.id))throw fail('需要资料库管理员权限',403);
+  if(path==='api/account'||path==='api/logout')return accounts.profile({request,path,user,readJson});
+  if(/^api\/(?:admin\/|material|submission|book-image\/)/.test(path)){
+   const response=await library.route({request,user,path,url,readJson});
+   if(response)return response;
   }
-  if(path==='api/material-edits'){
-   if(request.method==='GET')return json({items:materials.myRequests(user.id)});
-   if(request.method!=='POST')throw fail('不支持此操作',405);
-   limit('material-edit:'+user.id,12,60000);
-   const input=await readJson();
-   if(!recordId(input.materialId))throw fail('资料编号无效');
-   if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401);
-   return json({id:materials.requestEdit(input.materialId,user.id,input)},201);
-  }
-  if(path==='api/admin/material-edits'){
-   authorizeLibrary();
-   if(request.method==='GET'){
-    const offset=Number(url.searchParams.get('offset')||0);
-    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
-    return json(materials.reviewQueue(offset));
-   }
-   if(request.method!=='POST')throw fail('不支持此操作',405);
-   const input=await readJson();
-   if(!recordId(input.id)||!['approve','reject'].includes(input.decision))throw fail('审核操作无效');
-   authorizeLibrary();
-   materials.review(input.id,input.decision==='approve');
-   return json({ok:true});
-  }
-  if(path==='api/submissions'){
-   if(request.method==='GET'){
-    const status=url.searchParams.get('status')||'',offset=Number(url.searchParams.get('offset')||0);
-    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
-    return json(materials.mySubmissions(user.id,{status,offset}));
-   }
-   if(request.method==='DELETE'){
-    const id=url.searchParams.get('id');
-    if(!recordId(id))throw fail('资料编号无效');
-    if(!materials.removeSubmission(id,user.id))throw fail('投稿资料不存在',404);
-    return json({ok:true});
-   }
-   if(request.method!=='POST')throw fail('不支持此操作',405);
-   const id=url.searchParams.get('id'),append=url.searchParams.get('append')==='1';
-   if((id!==null||append)&&!recordId(id))throw fail('资料编号无效');
-   if(!append)limit('user-submissions:'+user.id,15,60000);
-   const authorizeUser=()=>{if(account(request)?.id!==user.id)throw fail('登录已失效，请重新登录',401)};
-   const raw=await body(request,materialUploadLimit);
-   let form;
-   try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
-   catch{throw fail('请用资料表单提交内容')}
-   if(append)return json({id:await materials.appendSubmission(id,user.id,form,authorizeUser)},201);
-   return json({id:await materials.saveSubmission(user.id,form,authorizeUser,id)},id?200:201);
-  }
-  if(path==='api/admin/submissions'){
-   authorizeLibrary();
-   if(request.method==='GET'){
-    const offset=Number(url.searchParams.get('offset')||0);
-    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
-    return json(materials.submissionQueue(offset));
-   }
-   if(request.method!=='POST')throw fail('不支持此操作',405);
-   const contentType=(request.headers.get('Content-Type')||'').toLowerCase();
-   let id,decision,rejectReason='',form=null,edited=null;
-   if(contentType.includes('multipart/form-data')){
-    const raw=await body(request,materialUploadLimit);
-    try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
-    catch{throw fail('请用审核表单提交内容')}
-    id=form.get('id');decision=form.get('decision');rejectReason=form.get('rejectReason')??'';
-   }else{
-    const input=await readJson();
-    id=input.id;decision=input.decision;rejectReason=input.rejectReason??'';
-    if(['chineseName','latinName','aliases','taxon','title','note','link','links','sourceDetail','removeAttachment'].some(k=>Object.hasOwn(input,k))){
-     edited=input;
-    }
-   }
-   if(!recordId(id)||!['approve','reject'].includes(decision))throw fail('审核操作无效');
-   authorizeLibrary();
-   return json({ok:true,...await materials.reviewSubmission(id,user.id,authorizeLibrary,{decision,rejectReason,form,edited})});
-  }
-  if(path==='api/admin/source-catalog'){
-   authorizeLibrary();
-   if(request.method!=='GET')throw fail('不支持此操作',405);
-   const category=url.searchParams.get('category')||'',offset=Number(url.searchParams.get('offset')||0);
-   if(category.length>300||!Number.isSafeInteger(offset)||offset<0)throw fail('来源筛选无效');
-   return json(sourceCatalog(category,offset));
-  }
-  if(path==='api/admin/book-imports'&&request.method==='GET'){
-   authorizeLibrary();
-   return json({items:books.recent()});
-  }
-  if(path==='api/admin/book-uploads'){
-   authorizeLibrary();
-   if(request.method!=='POST')throw fail('不支持此操作',405);
-   limit('book-upload-init:'+user.id,30,60000);
-   const input=await readJson();
-   if(!recordId(input.materialId))throw fail('书籍资料编号无效');
-   const material=materials.get(input.materialId);
-   if(!material)throw fail('书籍资料不存在',404);
-   if(material.sourceKind!=='book')throw fail('仅支持在书籍导入中上传整本 PDF');
-   const rawName=typeof input.filename==='string'?input.filename.trim():'';
-   if(!rawName||rawName.length>180)throw fail('书籍文件名无效');
-   if(!Number.isSafeInteger(input.size)||input.size<=0)throw fail('书籍 PDF 文件不能为空');
-   if(input.size>bookUploadLimit)throw fail('书籍 PDF 文件不能超过 1 GiB',413);
-   await mkdir(bookUploadDirectory,{recursive:true,mode:0o700});
-   const disk=await statfs(bookUploadDirectory);
-   if(disk.bavail*disk.bsize<input.size)throw fail('服务器临时存储空间不足，无法上传这份 PDF',507);
-   for(const [id,item] of bookUploads)if(!item.busy&&now()-item.created>6*3600*1000)dropBookUpload(id);
-   if(bookUploads.size>=8)throw fail('当前上传任务过多，请稍后重试',429);
-   authorizeLibrary();
-   const uploadId=randomUUID(),dir=join(bookUploadDirectory,uploadId),file=join(dir,'book.pdf');
-   await mkdir(dir,{recursive:true,mode:0o700});
-   const filename=rawName.replace(/[\x00-\x1f\x7f/\\]/g,'_').replace(/\.pdf$/i,'').slice(-116)+'.pdf';
-   bookUploads.set(uploadId,{id:uploadId,owner:user.id,materialId:input.materialId,filename,size:input.size,received:0,dir,file,busy:false,created:now()});
-   return json({uploadId,chunkSize:bookUploadChunkLimit},201);
-  }
-  const bookUploadMatch=/^api\/admin\/book-uploads\/([a-f0-9-]{36})(?:\/(complete))?$/.exec(path);
-  if(bookUploadMatch){
-   authorizeLibrary();
-   const [,uploadId,action]=bookUploadMatch;
-   const session=bookUploads.get(uploadId);
-   if(!session)throw fail('上传会话不存在或已过期',404);
-   if(session.owner!==user.id)throw fail('无权操作此上传任务',403);
-   if(!action&&request.method==='GET')return json({received:session.received,size:session.size});
-   if(!action&&request.method==='DELETE'){
-    if(session.busy)throw fail('当前分片正在写入，请稍后取消',409);
-    dropBookUpload(uploadId);
-    return json({ok:true});
-   }
-   if(request.method!=='POST')throw fail('不支持此操作',405);
-   if(action==='complete'){
-    if(session.busy)throw fail('分片正在写入，请稍候',409);
-    if(session.received!==session.size)throw fail('书籍文件尚未上传完整');
-    if(!materials.get(session.materialId)){dropBookUpload(uploadId);throw fail('书籍资料已删除',404)}
-    session.busy=true;
-    try{
-     const signature=Buffer.alloc(5),handle=await open(session.file,'r');
-     try{await handle.read(signature,0,5,0)}finally{await handle.close()}
-     authorizeLibrary();
-     if(signature.toString()!=='%PDF-'){dropBookUpload(uploadId);throw fail('上传的文件不是有效的 PDF',422)}
-     const sourceKey='upload://'+session.id+'/'+encodeURIComponent(session.filename);
-     const id=books.enqueueFile(session.materialId,sourceKey,session.file);
-     bookUploads.delete(uploadId);
-     return json({queued:true,id},202);
-    }finally{session.busy=false}
-   }
-   if(session.busy)throw fail('请按顺序上传分片',409);
-   const offset=Number(url.searchParams.get('offset'));
-   if(!url.searchParams.has('offset')||!Number.isSafeInteger(offset)||offset<0)throw fail('分片偏移无效');
-   if(offset!==session.received)throw fail('分片顺序不一致，请重新上传',409);
-   session.busy=true;
-   try{
-    const chunk=await body(request,bookUploadChunkLimit);
-    if(account(request)?.id!==user.id||!materials.isAdmin(user.id))throw fail('登录已失效，请重新登录',401);
-    if(bookUploads.get(uploadId)!==session)throw fail('上传会话已结束',404);
-    if(!chunk.length)throw fail('分片数据为空');
-    if(session.received+chunk.length>session.size||session.received+chunk.length>bookUploadLimit){
-     dropBookUpload(uploadId);
-     throw fail('上传文件超出声明大小或 1 GiB 上限',413);
-    }
-    if(offset===0&&(chunk.length<5||chunk.subarray(0,5).toString()!=='%PDF-')){
-     dropBookUpload(uploadId);
-     throw fail('上传的文件不是有效的 PDF',422);
-    }
-    const disk=await statfs(session.dir);
-    if(disk.bavail*disk.bsize<chunk.length){dropBookUpload(uploadId);throw fail('服务器临时存储空间不足，无法继续上传',507)}
-    try{
-     const handle=await open(session.file,offset===0?'w':'a',0o600);
-     try{await handle.writeFile(chunk)}catch(error){
-      // A failed write may have appended a partial chunk; keep the acknowledged offset consistent.
-      try{await handle.truncate(offset)}catch{dropBookUpload(uploadId)}
-      throw error;
-     }finally{await handle.close()}
-    }catch(error){
-     if(error.code==='ENOSPC'||error.code==='EDQUOT'){dropBookUpload(uploadId);throw fail('服务器临时存储空间不足，无法继续上传',507)}
-     throw error;
-    }
-    session.received+=chunk.length;
-    session.created=now();
-    return json({received:session.received,size:session.size});
-   }finally{session.busy=false}
-  }
-  if(path==='api/admin/material-sources'){
-   authorizeLibrary();
-   if(!['POST','DELETE'].includes(request.method))throw fail('不支持此操作',405);
-   const input=await readJson();
-   if(!recordId(input.materialId)||typeof input.url!=='string'||input.url.length>2048)throw fail('资料编号或链接格式无效');
-   let source;
-   if(request.method==='DELETE'&&uploadUrl(input.url))source=input.url;
-   else{
-    try{
-     const parsed=sourceUrl(input.url),page=new URL(input.url).hash.match(/^#page=([1-9]\d{0,5})$/);
-     if(page)parsed.hash='page='+page[1];
-     source=parsed.href;
-    }catch{throw fail('请输入可公开访问的 HTTP 或 HTTPS 来源链接')}
-   }
-   authorizeLibrary();
-   if(request.method==='DELETE'){
-    materials.removeSource(input.materialId,source);
-    books.remove(input.materialId,source);
-    return json({ok:true});
-   }
-   const material=materials.get(input.materialId);
-   if(!material)throw fail('资料不存在',404);
-   const parsed=new URL(source);
-   if(input.fullBook===true||(!parsed.hash&&parsed.pathname.toLowerCase().endsWith('.pdf'))){
-    parsed.hash='';
-    return json({queued:true,id:books.enqueue(input.materialId,parsed.href)},202);
-   }
-   if(!config.key)throw fail('请先配置视觉模型',503);
-   if(learning)throw fail('正在整理另一条来源，请稍后重试',429);
-   learning=true;
-   try{
-    const signal=AbortSignal.any([request.signal,AbortSignal.timeout(95000)]);
-    let content;
-    try{content=await materialSourceReader(source,signal,{book:material.sourceKind==='book'})}
-    catch(error){if(error.status)throw error;throw fail('来源暂时无法读取，请检查链接是否公开可访问',422)}
-    const note=await summarizeMaterial({config,taxon:material.taxon,...content,signal,fetchImpl});
-    signal.throwIfAborted();
-    authorizeLibrary();
-    if(materials.get(input.materialId)?.taxon!==material.taxon)throw fail('植物名称已变化，请重新整理来源',409);
-    materials.addSource(input.materialId,source,typeof note==='string'?note:note.note,note.figures);
-    return json({ok:true,warnings:content.warnings||[]});
-   }finally{learning=false}
-  }
-  if(path==='api/admin/materials'){
-   authorizeLibrary();
-   if(request.method==='GET'){
-    const offset=Number(url.searchParams.get('offset')||0);
-    if(!Number.isSafeInteger(offset)||offset<0)throw fail('页码无效');
-    return json(materials.list(offset,url.searchParams.get('kind')==='book'?'book':''));
-   }
-   const id=url.searchParams.get('id'),append=url.searchParams.get('append')==='1';
-   if((id!==null||append)&&!recordId(id))throw fail('资料编号无效');
-   if(!append)limit('admin-materials:'+user.id,30,60000);
-   if(request.method==='POST'){
-    if(publishing)throw fail('资料正在发布，请稍后重试',429);
-    publishing=true;
-    try{
-     const raw=await body(request,materialUploadLimit);
-     let form;
-     try{form=await new Response(raw,{headers:{'Content-Type':request.headers.get('Content-Type')||''}}).formData()}
-     catch{throw fail('请用资料表单提交内容')}
-     if(append)return json({id:await materials.append(id,form,authorizeLibrary)},201);
-     return json({id:await materials.save(form,authorizeLibrary,id)},id?200:201);
-    }finally{publishing=false}
-   }
-   if(!recordId(id))throw fail('资料编号无效');
-   if(!materials.remove(id))throw fail('资料不存在',404);
-   for(const [uploadId,session] of bookUploads)if(session.materialId===id&&!session.busy)dropBookUpload(uploadId);
-   return json({ok:true});
-  }
-  if(path==='api/materials'&&request.method==='GET'){
-   const names=url.searchParams.getAll('name');
-   if(names.length>2||names.some(name=>name.length>150))throw fail('植物名称过长或数量过多');
-   return json({items:materials.matches(names)});
-  }
-  if(path.startsWith('api/book-image/')&&request.method==='GET'){
-   limit('book-image:'+user.id,100,60000);
-   const id=path.slice('api/book-image/'.length),photo=recordId(id)&&materials.bookImage(id);
-   if(!photo)return json({error:'图片不存在'},404);
-   return new Response(photo.bytes,{headers:{'Content-Type':photo.mime,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-  }
-  if(path.startsWith('api/material-file/')&&request.method==='GET'){
-   limit('material-file:'+user.id,100,60000);
-   const id=path.slice('api/material-file/'.length);
-   if(!recordId(id))throw fail('附件不存在',404);
-   return materials.file(id)||json({error:'附件不存在'},404);
-  }
-  if(path.startsWith('api/submission-file/')&&request.method==='GET'){
-   limit('submission-file:'+user.id,100,60000);
-   const id=path.slice('api/submission-file/'.length);
-   if(!recordId(id))throw fail('附件不存在',404);
-   return materials.submissionFile(id,user.id)||json({error:'附件不存在'},404);
-  }
-  if(path==='api/logout'&&request.method==='POST'){const raw=request.headers.get('Cookie').split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'=')).slice(cookieName.length+1);sql.prepare('DELETE FROM sessions WHERE token=?').run(hash(raw));return json({ok:true},200,{'Set-Cookie':cookie('')})}
   if(path==='api/threads'&&request.method==='GET'){return json({threads:sql.prepare(`SELECT t.id,t.title,coalesce(tp.plant_label,'') AS plantLabel,
    coalesce(nullif(tp.plant_key,''),'thread:'||t.id) AS plantKey,t.created,t.updated
    FROM threads t LEFT JOIN thread_plants tp ON tp.thread=t.id WHERE t.owner=? ORDER BY t.updated DESC,t.id`).all(user.id)})}
@@ -911,7 +524,7 @@ export function createPlantId({dataDirectory,origin='https://gloriouscarnivorous
   }
   return json({error:'接口不存在'},404);
  }
- return {sql,async fetch(request,options){try{return await route(request,options)}catch(error){return json({error:error.status?error.message:'服务暂时无法完成操作，请稍后重试',...(error.status&&error.code?{code:error.code}:{})},error.status||500)}},close(){for(const id of [...bookUploads.keys()])dropBookUpload(id);books.close();sql.close()}};
+ return {sql,async fetch(request,options){try{return await route(request,options)}catch(error){return json({error:error.status?error.message:'服务暂时无法完成操作，请稍后重试',...(error.status&&error.code?{code:error.code}:{})},error.status||500)}},close(){library.close();sql.close()}};
 }
 export function listen(app,{origin,port=3110,host='127.0.0.1'}={}){
  const server=http.createServer(async(req,res)=>{const abort=new AbortController();res.on('close',()=>{if(!res.writableEnded)abort.abort()});try{const request=new Request(new URL(req.url,origin),{method:req.method,headers:req.headers,...(!['GET','HEAD'].includes(req.method)?{body:Readable.toWeb(req),duplex:'half'}:{}),signal:abort.signal});const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);const response=await app.fetch(request,{ip:local?(req.headers['x-real-ip']||req.socket.remoteAddress):req.socket.remoteAddress});res.writeHead(response.status,Object.fromEntries(response.headers));if(response.body)Readable.fromWeb(response.body).pipe(res);else res.end()}catch{res.writeHead(500);res.end('请求失败')}});server.requestTimeout=120000;server.headersTimeout=15000;server.listen(port,host);return server;

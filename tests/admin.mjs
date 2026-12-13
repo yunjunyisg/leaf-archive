@@ -51,7 +51,7 @@ test('public registration cannot request admin permissions or collide with the p
  const f=await fixture(),{app}=f;
  try{
   await provisionAdmin(app.database.sql,{username:'operator',password});const before=app.database.sql.prepare('SELECT * FROM local_accounts WHERE username=?').get('operator');
-  const register=(username,extra={})=>app.fetch(new Request(origin+'/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username,password,confirmPassword:password,role:'admin',isAdmin:'true',owner:before.owner,...extra})}),username+'-ip');
+  const register=(username,extra={})=>app.fetch(new Request(origin+'/auth/register',{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username,displayName:username,password,confirmPassword:password,role:'admin',isAdmin:'true',owner:before.owner,...extra})}),username+'-ip');
   const registered=await register('visitor');assert.equal(registered.status,303);const session=cookie(registered);assert.equal((await call(app,'/api/admin/stats',session)).status,403);assert.equal((await (await call(app,'/api/auth',session)).json()).isAdmin,false);
   assert.equal((await register('OPERATOR')).status,409);assert.deepEqual(app.database.sql.prepare('SELECT * FROM local_accounts WHERE username=?').get('operator'),before);
   await assert.rejects(provisionAdmin(app.database.sql,{username:'visitor',password}),/不是管理员/);assert.equal(app.database.sql.prepare('SELECT count(*) AS n FROM local_admins').get().n,1);
@@ -129,7 +129,7 @@ test('account deletion is admin-only, erases archives and sessions and allows a 
   assert.equal(app.database.sql.prepare('SELECT count(*) AS n FROM auth_sessions WHERE owner=?').get(target.owner).n,0);
   assert.equal(app.database.sql.prepare('SELECT count(*) AS n FROM plants WHERE owner=?').get(target.owner).n,0);
   for(const name of ['deactivate','reset-password'])assert.equal((await action(name,target)).status,404);
-  const registration=await call(app,'/auth/register',null,{method:'POST',body:new URLSearchParams({username:'VISITOR',password,confirmPassword:password})});assert.equal(registration.status,303);
+  const registration=await call(app,'/auth/register',null,{method:'POST',body:new URLSearchParams({username:'VISITOR',displayName:'访客',password,confirmPassword:password})});assert.equal(registration.status,303);
   const list=await (await call(app,'/api/admin/users',admin)).json();assert.notEqual(list.users.find(u=>u.username==='visitor').owner,target.owner);
   assert.equal((await (await call(app,'/api/admin/plants?owner=visitor-owner',admin)).json()).total,0);
  }finally{await f.close()}

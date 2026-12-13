@@ -102,7 +102,7 @@ test('plant identification reads live validated taxonomy across the private sock
  try{
   await setAccount(archive.database.sql,{username:'collector',password,owner:'collector'});
   const {cookie}=await signIn(archive,'collector');
-  const register=await plantId.fetch(req('/plant-id/api/register',{method:'POST',body:{username:'identifier',password}}));
+  const register=await plantId.fetch(req('/plant-id/api/register',{method:'POST',body:{username:'identifier',displayName:'识植',password}}));
   assert.equal(register.status,200);
   const session=register.headers.getSetCookie()[0].split(';')[0];
   const identify=async({name='',refine=false}={})=>{

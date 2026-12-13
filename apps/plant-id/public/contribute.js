@@ -1,3 +1,4 @@
+import {renderAuth,credentials} from '/plant-id/auth.js';
 const $=selector=>document.querySelector(selector);
 const state={user:null,registration:true,epoch:0,mode:'login'};
 const form=$('#submission-form'),submit=$('#submit-submission'),cancel=$('#cancel-submission-edit');
@@ -23,25 +24,17 @@ function externalLink(label,url){
 
 function showAuth(){
  state.mode='login';
- renderAuth();
+ renderAuth(state);
  if(!$('#auth').open)$('#auth').showModal();
 }
 
-function renderAuth(){
- $('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';
- $('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';
- $('#auth-toggle').hidden=!state.registration;
- $('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';
- $('#password').autocomplete=state.mode==='login'?'current-password':'new-password';
- $('#auth-error').textContent='';
-}
 
 function applyRoleNav(user,isLibraryAdmin){
  for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);
  for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
  const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
- if(railAvatar){const ch=user&&Array.from(user.username)[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}
- if(railName)railName.textContent=user?user.username:'未登录';
+ if(railAvatar){const ch=user&&Array.from((user.displayName||user.username))[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}
+ if(railName)railName.textContent=user?(user.displayName||user.username):'未登录';
  if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号';
 }
 
@@ -87,7 +80,7 @@ async function session(){
   return data;
  }
  applyRoleNav(data.user,data.isLibraryAdmin);
- $('#account').textContent=data.user?data.user.username:'登录 / 注册';
+ $('#account').textContent=data.user?(data.user.displayName||data.user.username):'登录 / 注册';
  return data;
 }
 
@@ -97,7 +90,7 @@ $('#account').onclick=()=>{
 };
 $('#auth-close').onclick=()=>$('#auth').close();
 $('#auth').addEventListener('close',()=>{$('#password').value=''});
-$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
+$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth(state)};
 
 $('#auth-form').onsubmit=async event=>{
  event.preventDefault();
@@ -107,7 +100,7 @@ $('#auth-form').onsubmit=async event=>{
   const data=await api(state.mode,{
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({username:$('#username').value,password:$('#password').value}),
+   body:credentials(state.mode),
   });
   if(token!==state.epoch)return;
   state.epoch++;

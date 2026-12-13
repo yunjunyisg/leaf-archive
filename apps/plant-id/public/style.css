@@ -538,3 +538,5 @@ body.id-app::before{
 .sample-tabs button{background:none;border:0;padding:6px 0;color:#345747}
 .sample-tabs [aria-pressed=true]{box-shadow:0 2px #235744;font-weight:bold}
 #sample-result .button{margin-top:18px}
+#account-greeting,#account,#rail-account-name{overflow-wrap:anywhere}
+#name-form .button{margin-top:8px}

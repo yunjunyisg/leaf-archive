@@ -1,3 +1,4 @@
+import {displayNameOf} from './local-auth.mjs';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {isAdmin,sessionAccount} from './access.mjs';
@@ -30,9 +31,12 @@ export async function profileRoutes(request,{sql,bucket,session}){
  if(request.headers.get('Origin')!==url.origin)return json({error:'请求来源无效'},403);
  if(route==='/api/profile'&&request.method==='PUT'){
   const text=await request.text();if(text.length>2048)return json({error:'资料内容过长'},413);let input;try{input=JSON.parse(text)}catch{return json({error:'资料格式无效'},400)}
-  const name=typeof input?.displayName==='string'?input.displayName.trim().normalize('NFC'):'';if(!name||name.length>50||/[\u0000-\u001f\u007f]/.test(name))return json({error:'用户名应为一至五十个字符'},400);
+  const name=displayNameOf(input?.displayName);if(!name)return json({error:'用户名应为一至五十个字符'},400);
   sql.exec('BEGIN IMMEDIATE');try{
    if(sessionAccount(sql,request)?.owner!==session.owner){sql.exec('ROLLBACK');return json({error:'登录已失效'},401)}
+   if(input.loginAccount!==undefined&&input.loginAccount!==sql.prepare('SELECT username FROM local_accounts WHERE owner=?').get(session.owner)?.username){
+    sql.exec('ROLLBACK');return json({error:'登录账号已切换，请刷新页面'},409);
+   }
    sql.prepare('UPDATE local_accounts SET nickname=? WHERE owner=?').run(name,session.owner);sql.prepare('UPDATE auth_sessions SET nickname=? WHERE owner=?').run(name,session.owner);sql.exec('COMMIT');
   }catch(e){sql.exec('ROLLBACK');throw e}
   return json(profile(sql,session.owner));

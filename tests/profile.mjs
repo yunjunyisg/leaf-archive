@@ -19,7 +19,8 @@ test('display name updates all own sessions without changing login ID, role or a
   const {user,other}=await seed(app),second=await sign(app,'visitor');
   const update=(body,headers={})=>call(app,'/api/profile',user,{method:'PUT',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
   assert.equal((await update({displayName:'新名字'},{Origin:'null'})).status,403);assert.equal((await update({displayName:''})).status,400);assert.equal((await update({displayName:'x'.repeat(51)})).status,400);
-  const response=await update({displayName:'花园主人 🌿',owner:'another',username:'another',isAdmin:true});assert.equal(response.status,200);const data=await response.json();assert.equal(data.username,'visitor');assert.equal(data.isAdmin,false);assert.equal(data.displayName,'花园主人 🌿');
+  assert.equal((await update({displayName:'不能串号',loginAccount:'another'})).status,409);
+  const response=await update({loginAccount:'visitor',displayName:'花园主人 🌿',owner:'another',username:'another',isAdmin:true});assert.equal(response.status,200);const data=await response.json();assert.equal(data.username,'visitor');assert.equal(data.isAdmin,false);assert.equal(data.displayName,'花园主人 🌿');
   assert.equal((await (await call(app,'/api/profile',other)).json()).displayName,'another');
   for(const session of [user,second])assert.equal((await (await call(app,'/api/auth',session)).json()).user.nickname,'花园主人 🌿');
   assert.equal((await call(app,'/api/admin/stats',user)).status,403);assert.ok(await sign(app,'visitor'));

@@ -5,7 +5,7 @@ async function fixture(){const directory=await fs.mkdtemp(path.join(os.tmpdir(),
 const form=(route,fields,headers={})=>new Request(origin+route,{method:'POST',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams(fields)});
 const cookie=response=>response.headers.getSetCookie()[0]?.split(';')[0];
 const get=(app,url,session)=>app.fetch(new Request(origin+url,{headers:session?{Cookie:session}:{}}));
-const signup=(app,username,extra={},ip=username)=>app.fetch(form('/auth/register',{username,password,confirmPassword:password,...extra}),ip);
+const signup=(app,username,extra={},ip=username)=>app.fetch(form('/auth/register',{username,displayName:username,password,confirmPassword:password,...extra}),ip);
 test('registration creates independent empty accounts, ignores supplied ownership and protects old records and photos',async()=>{
  const f=await fixture(),{app}=f;
  try{
@@ -62,9 +62,9 @@ test('registration works through real HTTP and survives process restart',async()
  try{
   const base='http://127.0.0.1:'+server.address().port;
   const page=await fetch(base+'/auth/register');assert.equal(page.status,200);assert.equal(page.headers.get('Referrer-Policy'),'same-origin');
-  const r=await fetch(base+'/auth/register',{method:'POST',redirect:'manual',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'new-person',password,confirmPassword:password})});assert.equal(r.status,303);assert.equal(r.headers.getSetCookie().length,2);const session=cookie(r);
+  const r=await fetch(base+'/auth/register',{method:'POST',redirect:'manual',headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username:'new-person',displayName:' 林间小记 ',password,confirmPassword:password})});assert.equal(r.status,303);assert.equal(r.headers.getSetCookie().length,2);const session=cookie(r);
   await new Promise(resolve=>server.close(resolve));server=null;app.close();app=createApp({dataDirectory:directory,origin});
-  assert.equal((await (await get(app,'/api/auth',session)).json()).user.nickname,'new-person');assert.equal((await app.fetch(form('/auth/local',{username:'NEW-PERSON',password}))).status,303);
+  assert.equal((await (await get(app,'/api/auth',session)).json()).user.nickname,'林间小记');assert.equal((await app.fetch(form('/auth/local',{username:'NEW-PERSON',password}))).status,303);
  }finally{if(server)await new Promise(r=>server.close(r));app.close();await fs.rm(directory,{recursive:true,force:true})}
 });
 
@@ -97,4 +97,22 @@ test('archive version tracks committed plant and classification changes only for
   assert.notEqual(await version(a),third);
   assert.equal(await version(b),other);
  }finally{await close()}
+});
+
+test('注册必须提供有效用户名，登录账号和显示名分别保存',async()=>{
+ const f=await fixture(),{app}=f;
+ try{
+  const page=await (await get(app,'/auth/register')).text();
+  assert.match(page,/name="displayName"[^>]*required/);
+  assert.doesNotMatch(await (await get(app,'/auth/local')).text(),/name="displayName"/);
+  const missing=await app.fetch(form('/auth/register',{username:'fern',password,confirmPassword:password}));
+  assert.equal(missing.status,400);
+  for(const displayName of ['  ','\u200b','a\nb','叶'.repeat(51)]){
+   assert.equal((await signup(app,'fern',{displayName})).status,400);
+  }
+  const conflict=await signup(app,'fern',{displayName:'林间'});
+  assert.equal(conflict.status,303);
+  const html=await (await signup(app,'fern',{displayName:'"><img src=x>'})).text();
+  assert.ok(!html.includes('<img src=x>'));
+ }finally{await f.close()}
 });

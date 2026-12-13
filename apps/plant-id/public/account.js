@@ -1,3 +1,4 @@
+import {renderAuth,credentials} from '/plant-id/auth.js';
 import {greetingPeriod} from '/plant-id/botanical-art.js';
 const $=selector=>document.querySelector(selector);
 const state={user:null,isLibraryAdmin:false,registration:true,epoch:0,mode:'login'};
@@ -6,29 +7,25 @@ function applyRoleNav(user,isLibraryAdmin){
  for(const node of document.querySelectorAll('.id-nav-contribute'))node.hidden=!user||Boolean(isLibraryAdmin);
  for(const node of document.querySelectorAll('.id-nav-admin'))node.hidden=!isLibraryAdmin;
  const railAvatar=$('#rail-avatar'),railName=$('#rail-account-name'),railHint=$('#rail-account-hint');
- if(railAvatar){var ch=user&&Array.from(user.username)[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}
- if(railName)railName.textContent=user?user.username:'未登录';
+ if(railAvatar){var ch=user&&Array.from((user.displayName||user.username))[0];railAvatar.textContent=ch?ch.toUpperCase():'植'}
+ if(railName)railName.textContent=user?(user.displayName||user.username):'未登录';
  if(railHint)railHint.textContent=user?(isLibraryAdmin?'资料库管理员 · 账号与设置':'账号概况与退出登录'):'点击登录或管理账号';
 }
 
 function showAuth(){
  state.mode='login';
- renderAuth();
+ renderAuth(state);
  if(!$('#auth').open)$('#auth').showModal();
 }
 
-function renderAuth(){
- $('#auth-title').textContent=state.mode==='login'?'登录识植助手':'注册识植助手';
- $('#auth-submit').textContent=state.mode==='login'?'登录':'注册并登录';
- $('#auth-toggle').hidden=!state.registration;
- $('#auth-toggle').textContent=state.mode==='login'?'没有识植助手账号？注册':'已有账号？登录';
- $('#password').autocomplete=state.mode==='login'?'current-password':'new-password';
- $('#auth-error').textContent='';
-}
 
 function clearPrivate(){
  state.epoch++;
  state.user=null;
+ $('#profile-name').value='';
+ $('#profile-name').readOnly=false;
+ $('#save-name').disabled=false;
+ for(const id of ['login-name','account-username','account-greeting','avatar-initial','name-status'])$('#'+id).textContent='';
  state.isLibraryAdmin=false;
  applyRoleNav(null,false);
  $('#account').textContent='登录 / 注册';
@@ -53,18 +50,43 @@ async function api(path,options={}){
  return data;
 }
 
+function renderIdentity(user){
+ state.user=user;
+ const name=user.displayName||user.username;
+ applyRoleNav(user,state.isLibraryAdmin);
+ $('#account').textContent=name;
+ $('#avatar-initial').textContent=Array.from(name)[0].toUpperCase();
+ $('#account-username').textContent=name;
+ $('#account-greeting').textContent=greetingPeriod()+'，'+name+'。这里是你的识植档案与偏好设置。';
+ $('#profile-name').value=name;
+ $('#login-name').textContent=user.username;
+}
+
+$('#name-form').onsubmit=async event=>{
+ event.preventDefault();
+ if(!state.user)return;
+ const token=state.epoch;
+ $('#name-status').textContent='';
+ $('#save-name').disabled=true;
+ $('#profile-name').readOnly=true;
+ try{
+  const data=await api('account',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({displayName:$('#profile-name').value,userId:state.user.id})});
+  if(token!==state.epoch)return;
+  renderIdentity(data.user);
+  $('#name-status').textContent='用户名已保存';
+ }catch(error){
+  if(token===state.epoch)$('#name-status').textContent=error.message;
+ }finally{
+  if(token===state.epoch){$('#save-name').disabled=false;$('#profile-name').readOnly=false}
+ }
+};
+
 function renderAccount(data){
- state.user=data.user;
  state.isLibraryAdmin=Boolean(data.isLibraryAdmin);
- applyRoleNav(state.user,state.isLibraryAdmin);
- $('#account').textContent=data.user.username;
+ renderIdentity(data.user);
  $('#account-guest').hidden=true;
  $('#account-profile').hidden=false;
- var avatarChar=Array.from(data.user.username)[0];
- $('#avatar-initial').textContent=avatarChar?avatarChar.toUpperCase():'植';
- $('#account-username').textContent=data.user.username;
- var greetEl=$('#account-greeting');
- if(greetEl)greetEl.textContent=greetingPeriod()+'，'+data.user.username+'。这里是你的识植档案与偏好设置。';
  $('#account-role').hidden=false;
  $('#account-role').textContent=data.isLibraryAdmin?'资料库管理员':'普通账号';
  $('#account-created').textContent=data.created?'注册时间：'+new Date(data.created).toLocaleString('zh-CN'):'';
@@ -110,7 +132,7 @@ $('#account').onclick=()=>{
 $('#account-login').onclick=showAuth;
 $('#auth-close').onclick=()=>$('#auth').close();
 $('#auth').addEventListener('close',()=>{$('#password').value=''});
-$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth()};
+$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth(state)};
 
 $('#auth-form').onsubmit=async event=>{
  event.preventDefault();
@@ -118,7 +140,7 @@ $('#auth-form').onsubmit=async event=>{
  $('#auth-submit').disabled=true;
  $('#auth-toggle').disabled=true;
  try{
-  await api(state.mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('#username').value,password:$('#password').value})});
+  await api(state.mode,{method:'POST',headers:{'Content-Type':'application/json'},body:credentials(state.mode)});
   if(token!==state.epoch)return;
   state.epoch++;
   $('#auth').close();

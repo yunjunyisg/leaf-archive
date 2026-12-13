@@ -16,7 +16,7 @@ async function appFixture(dshAnswer,env={},referenceFetch=async()=>Response.json
   method:'POST',headers:{Cookie:cookie,Origin:source,'Content-Type':'application/json'},body:JSON.stringify(value),
  }));
  const login=async name=>{
-  const response=await post('api/register',{username:name,password:'test-password'});
+  const response=await post('api/register',{username:name,displayName:'青苔',password:'test-password'});
   assert.equal(response.status,200);
   return response.headers.get('Set-Cookie').split(';')[0];
  };
