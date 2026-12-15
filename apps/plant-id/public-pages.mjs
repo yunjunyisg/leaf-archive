@@ -7,9 +7,11 @@ export function createPublicPages({ materials, references, hash }) {
     ['', ['index.html', 'text/html; charset=utf-8']],
     ['compat.js', ['compat.js', 'text/javascript; charset=utf-8']],
     ['botanical-art.js', ['botanical-art.js', 'text/javascript; charset=utf-8']],
+    ['nav-shell.js', ['nav-shell.js', 'text/javascript; charset=utf-8']],
     ['auth.js', ['auth.js', 'text/javascript; charset=utf-8']],
     ['app.js', ['app.js', 'text/javascript; charset=utf-8']],
     ['style.css', ['style.css', 'text/css; charset=utf-8']],
+    ['theme-polish.css', ['theme-polish.css', 'text/css; charset=utf-8']],
     ['icon.svg', ['icon.svg', 'image/svg+xml']],
     ['apps', ['apps.html', 'text/html; charset=utf-8']],
     ['history', ['index.html', 'text/html; charset=utf-8']],
@@ -28,7 +30,7 @@ export function createPublicPages({ materials, references, hash }) {
   files.set('admin.js', ['admin.js', 'text/javascript; charset=utf-8']);
   files.set('forest-paper.png', ['forest-paper.png', 'image/png']);
   files.set('rain-paper.webp', ['rain-paper.webp', 'image/webp']);
-  for (const n of [0, 5, 14, 18, 21, 31, 42, 54, 63, 72, 77, 84])
+  for (const n of [0, 5, 14, 18, 21, 31, 42, 54, 63, 72, 77, 84, 86, 88, 92, 96, 102, 108, 113, 123, 127, 130, 134, 141])
     files.set('waiting-icons/plant-' + n + '.webp', ['waiting-icons/plant-' + n + '.webp', 'image/webp']);
   for (const file of localPhotoFiles) files.set(file, [file, 'image/jpeg']);
   function comparisonPhoto(names, images) {
@@ -110,9 +112,10 @@ export function createPublicPages({ materials, references, hash }) {
       resource = { content, etag: '"' + hash(content) + '"' };
       publicResources.set(key, resource);
     }
+    const isImageAsset = type.startsWith('image/');
     const headers = {
       'Content-Type': type,
-      'Cache-Control': path.startsWith('admin') && html ? 'private, no-store' : 'no-cache',
+      'Cache-Control': path.startsWith('admin') && html ? 'private, no-store' : isImageAsset ? 'public, max-age=86400' : 'no-cache',
       ETag: resource.etag,
       'Content-Security-Policy':
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",

@@ -1,58 +1,135 @@
-const SVG_NS='http://www.w3.org/2000/svg';
+const PENCIL_WAITING_IDS = [0, 5, 14, 18, 21, 31, 42, 54, 63, 72, 77, 84];
+const WATERCOLOR_WAITING_IDS = [86, 88, 92, 96, 102, 108, 113, 123, 127, 130, 134, 141];
 
-function svgNode(tag,attrs){
- var node=document.createElementNS(SVG_NS,tag);
- if(attrs){
-  var keys=Object.keys(attrs);
-  for(var i=0;i<keys.length;i++){
-   node.setAttribute(keys[i],String(attrs[keys[i]]));
-  }
- }
- return node;
+export function currentPaperStyle() {
+ return document.documentElement.getAttribute('data-paper') === 'watercolor' ? 'watercolor' : 'pencil';
 }
 
-export function greetingPeriod(){
- var h=new Date().getHours();
- if(h<6)return '夜深了';
- if(h<11)return '早安';
- if(h<14)return '午好';
- if(h<18)return '午后好';
+export function waitingIconsForPaper(style = currentPaperStyle()) {
+ const ids = style === 'watercolor' ? WATERCOLOR_WAITING_IDS : PENCIL_WAITING_IDS;
+ return ids.map((n) => '/plant-id/waiting-icons/plant-' + n + '.webp');
+}
+
+export function pickWaitingIcon(index = 0, style = currentPaperStyle()) {
+ const list = waitingIconsForPaper(style);
+ return list[Math.abs(index) % list.length];
+}
+
+export function greetingPeriod() {
+ const h = new Date().getHours();
+ if (h < 6) return '夜深了';
+ if (h < 11) return '早安';
+ if (h < 14) return '午好';
+ if (h < 18) return '午后好';
  return '晚上好';
 }
 
-export function createBotanicalIllustration(kind){
- var svg=svgNode('svg',{viewBox:'0 0 120 120',width:'96',height:'96','aria-hidden':'true',class:'id-botanical-art'});
- svg.appendChild(svgNode('circle',{cx:'60',cy:'60',r:'52',fill:'#eaf1e2'}));
- if(kind==='notebook'){
-  svg.appendChild(svgNode('rect',{x:'30',y:'24',width:'60',height:'72',rx:'10',fill:'#fffef9',stroke:'#7e9b76','stroke-width':'2.2'}));
-  svg.appendChild(svgNode('path',{d:'M42 40h36M42 52h26',stroke:'#b5c8aa','stroke-width':'2.2','stroke-linecap':'round'}));
-  svg.appendChild(svgNode('path',{d:'M60 82c0-15 10-25 20-26-1 14-9 23-20 26Zm0 0c-9-3-16-11-16-22 9 1 16 9 16 22Z',fill:'#dce8b9',stroke:'#193e31','stroke-width':'2','stroke-linejoin':'round'}));
-  return svg;
+function emptyIconSrc(kind, style) {
+ if (style === 'watercolor') {
+  if (kind === 'notebook') return '/plant-id/waiting-icons/plant-102.webp';
+  if (kind === 'chat') return '/plant-id/waiting-icons/plant-92.webp';
+  return '/plant-id/waiting-icons/plant-88.webp';
  }
- if(kind==='chat'){
-  svg.appendChild(svgNode('path',{d:'M26 36c0-6 5-11 11-11h46c6 0 11 5 11 11v34c0 6-5 11-11 11H52l-16 13V81h-1c-5 0-9-5-9-11V36Z',fill:'#fffef9',stroke:'#7e9b76','stroke-width':'2.2','stroke-linejoin':'round'}));
-  svg.appendChild(svgNode('path',{d:'M60 66c0-14 9-23 19-24-1 13-9 21-19 24Zm0 0c-8-3-14-10-14-20 8 1 14 8 14 20Z',fill:'#dce8b9',stroke:'#193e31','stroke-width':'2','stroke-linejoin':'round'}));
-  return svg;
- }
- svg.appendChild(svgNode('path',{d:'M60 92V44',stroke:'#193e31','stroke-width':'2.4','stroke-linecap':'round'}));
- svg.appendChild(svgNode('path',{d:'M60 68c13-1 23-10 25-23-13 1-23 10-25 23Z',fill:'#dce8b9',stroke:'#193e31','stroke-width':'2.2','stroke-linejoin':'round'}));
- svg.appendChild(svgNode('path',{d:'M60 60c-13-1-23-10-25-23 13 1 23 10 25 23Z',fill:'#cbe0ae',stroke:'#193e31','stroke-width':'2.2','stroke-linejoin':'round'}));
- svg.appendChild(svgNode('circle',{cx:'60',cy:'34',r:'8',fill:'#f5dfb0',stroke:'#9f7130','stroke-width':'2'}));
- svg.appendChild(svgNode('path',{d:'M42 92h36',stroke:'#8ba283','stroke-width':'2.4','stroke-linecap':'round'}));
- return svg;
+ if (kind === 'notebook') return '/plant-id/waiting-icons/plant-31.webp';
+ if (kind === 'chat') return '/plant-id/waiting-icons/plant-54.webp';
+ return '/plant-id/waiting-icons/plant-0.webp';
 }
 
-export function createEmptyCard(kind,title,text,actionNode){
- var box=document.createElement('div');
- box.className='id-empty-card';
+export function createBotanicalIllustration(kind) {
+ const style = currentPaperStyle();
+ const wrap = document.createElement('div');
+ wrap.className = 'id-botanical-art';
+ wrap.dataset.emptyKind = kind || 'default';
+ wrap.setAttribute('aria-hidden', 'true');
+ const img = document.createElement('img');
+ img.src = emptyIconSrc(kind, style);
+ img.alt = '';
+ img.width = 96;
+ img.height = 96;
+ img.loading = 'lazy';
+ img.decoding = 'async';
+ wrap.appendChild(img);
+ return wrap;
+}
+
+export function createEmptyCard(kind, title, text, actionNode) {
+ const box = document.createElement('div');
+ box.className = 'id-empty-card';
  box.appendChild(createBotanicalIllustration(kind));
- var heading=document.createElement('h3');
- heading.textContent=title;
- var desc=document.createElement('p');
- desc.className='muted';
- desc.textContent=text;
+ const heading = document.createElement('h3');
+ heading.textContent = title;
+ const desc = document.createElement('p');
+ desc.className = 'muted';
+ desc.textContent = text;
  box.appendChild(heading);
  box.appendChild(desc);
- if(actionNode)box.appendChild(actionNode);
+ if (actionNode) box.appendChild(actionNode);
  return box;
+}
+
+export function createWaitingStage() {
+ const texts = ['正在细看叶片脉络与整体株型…', '正在比对相近种属与易混特征…', '正在整理区分要点与补拍建议…'];
+ const box = document.createElement('section');
+ box.className = 'twinkle-stage';
+ box.setAttribute('aria-live', 'polite');
+ const field = document.createElement('div');
+ field.className = 'twinkle-field';
+ const caption = document.createElement('div');
+ caption.className = 'twinkle-caption';
+ const stageText = document.createElement('strong');
+ stageText.textContent = texts[0];
+ const sub = document.createElement('small');
+ sub.textContent = '识别通常需要十几秒，小植物们先出来陪你等一会儿';
+ caption.append(stageText, sub);
+ box.append(field, caption);
+ let icons = waitingIconsForPaper(), iconIdx = Math.floor(Math.random() * icons.length), stageIdx = 0;
+ const img = document.createElement('img');
+ img.className = 'twinkle-icon';
+ img.alt = '';
+ img.src = icons[iconIdx];
+ field.append(img);
+ img.addEventListener('animationiteration', () => {
+  icons = waitingIconsForPaper();
+  iconIdx = (iconIdx + 1 + Math.floor(Math.random() * (icons.length - 1))) % icons.length;
+  img.src = icons[iconIdx];
+  stageIdx = (stageIdx + 1) % texts.length;
+  stageText.textContent = texts[stageIdx];
+ });
+ const onPaperChange = () => {
+  icons = waitingIconsForPaper();
+  iconIdx = iconIdx % icons.length;
+  img.src = icons[iconIdx];
+ };
+ window.addEventListener('leaf-paper-change', onPaperChange);
+ return {
+  node: box,
+  stop() {
+   window.removeEventListener('leaf-paper-change', onPaperChange);
+   box.remove();
+  }
+ };
+}
+
+export function syncIdStyleArt(root = document) {
+ const style = currentPaperStyle();
+ for (const img of root.querySelectorAll('#dropzone > img')) {
+  img.src = style === 'watercolor'
+   ? '/plant-id/waiting-icons/plant-88.webp'
+   : '/plant-id/waiting-icons/plant-0.webp';
+ }
+ for (const img of root.querySelectorAll('#auth .id-auth-art img')) {
+  img.src = style === 'watercolor'
+   ? '/plant-id/waiting-icons/plant-123.webp'
+   : '/plant-id/waiting-icons/plant-84.webp';
+ }
+ for (const wrap of root.querySelectorAll('.id-botanical-art[data-empty-kind]')) {
+  const img = wrap.querySelector('img');
+  if (img) img.src = emptyIconSrc(wrap.dataset.emptyKind, style);
+ }
+}
+
+if (typeof window !== 'undefined' && !window.__plantIdStyleArtBound) {
+ window.__plantIdStyleArtBound = true;
+ window.addEventListener('leaf-paper-change', () => syncIdStyleArt());
+ document.addEventListener('DOMContentLoaded', () => syncIdStyleArt());
 }

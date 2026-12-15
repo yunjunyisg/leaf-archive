@@ -150,25 +150,57 @@ body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee;--art:url('/o
 .paper-options span{font-size:16px;font-weight:700}
 .paper-options small{font-size:13px;color:#385346}
 #paper-note{font-size:13px;line-height:1.6;margin:0}
-/* 中间用同一张底片的柔焦层衔接，左右原画仍按短边等比显示。 */
-@media(min-width:761px) and (orientation:landscape){
- html:has(> body.ui-account,> body.ui-admin)::before{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:var(--scene) center/cover no-repeat;filter:blur(24px);transform:scale(1.1);
+/* 去除底片中间模糊层：两侧/上下清晰展示原画，平滑融进纯净纸色 */
+@media(min-width:761px){
+ body.ui-account::before,body.ui-admin::before{
+  -webkit-mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
  }
- html{--scene:url('/orchid-paper.webp')}
- html[data-paper=pencil]{--scene:url('/meadow-paper.png')}
- body.ui-account,body.ui-admin{--tint:#faf8ee;--wash:#faf8ee93}
- html[data-paper=pencil] body.ui-account,html[data-paper=pencil] body.ui-admin{--tint:#fff5eb;--wash:#fff5eb78}
- html[data-paper] body.ui-account,html[data-paper] body.ui-admin{
-  background:linear-gradient(90deg,var(--tint) 23vh,var(--wash) 47vh,var(--wash) calc(100% - 47vh),var(--tint) calc(100% - 23vh)) fixed;
+ body.ui-account::after,body.ui-admin::after{
+  -webkit-mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
  }
 }
+@media(min-width:761px) and (orientation:portrait){
+ body.ui-account::before,body.ui-admin::before{
+  -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
+ }
+ body.ui-account::after,body.ui-admin::after{
+  -webkit-mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
+ }
+}
+body.ui-admin dialog::backdrop{
+ background:rgba(20,38,29,.22);
+ -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+}
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- body.ui-admin dialog,body.ui-account main section,body.ui-admin .ui-admin-nav{
+ body.ui-admin dialog{
+  background:linear-gradient(145deg,rgba(255,255,252,.82),rgba(250,248,240,.66) 62%,rgba(255,255,252,.78));
+  -webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%);
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 24px 60px -14px rgba(19,44,34,.28);
+ }
+ body.ui-account main section,body.ui-admin main>section,body.ui-admin main>#metrics>div,body.ui-admin .ui-admin-nav{
   background:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
   -webkit-backdrop-filter:blur(10px) saturate(115%);backdrop-filter:blur(10px) saturate(115%);
   border-color:#ffffffbd;box-shadow:inset 0 1px 1px #fffe,0 8px 24px #223c3226;
  }
+}
+/* 账号页与管理页统一按钮质感 */
+body.ui-account nav a:not(.brand),body.ui-account button:not(.primary):not([data-paper-option]),
+body.ui-account .actions a,body.ui-admin button:not(.primary):not(#logout),
+body.ui-admin .ui-admin-nav button,body.ui-admin .ui-admin-nav a{
+ background:linear-gradient(150deg,rgba(255,255,252,.88),rgba(246,248,241,.74));
+ border:1px solid rgba(255,255,255,.92);border-radius:999px;padding:9px 16px;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(34,58,44,.08);
+ color:var(--ui-ink);text-decoration:none;
+ transition:transform .16s ease,box-shadow .16s ease,background .16s ease;
+}
+body.ui-account button.primary,body.ui-admin .ui-admin-nav [aria-current="page"],body.ui-admin #logout{
+ background:linear-gradient(155deg,#42725bf2,#1b4f3be8 72%,#36654deb);
+ color:#fff;border:1px solid #ffffff80;border-radius:999px;
+ box-shadow:inset 0 1px 1px #ffffff87,0 4px 12px rgba(24,56,40,.24);
 }
 @media(max-width:760px){.ui-admin .ui-admin-nav a[href="/account"]{min-width:44px;min-height:44px}}

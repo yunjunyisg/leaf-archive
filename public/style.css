@@ -425,30 +425,136 @@ body{
 @media(max-width:760px){
  [data-paper=pencil] body::after{opacity:.8}
 }
-/* 中间用同一张底片的柔焦层衔接，左右原画仍按短边等比显示。 */
-@media(min-width:761px) and (orientation:landscape){
- html::before{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:var(--scene) center/cover no-repeat;filter:blur(24px);transform:scale(1.1);
+
+/* 去除底片中间模糊层：两侧/上下清晰展示原画，平滑融进纯净棉纸底色 */
+@media(min-width:761px){
+ body::before{
+  -webkit-mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
  }
- html{--scene:url('/orchid-paper.webp')}
- html[data-paper=pencil]{--scene:url('/meadow-paper.png')}
- body{--tint:#faf8ee;--wash:#faf8ee93}
- html[data-paper=pencil] body{--tint:#fff5eb;--wash:#fff5eb78}
- html[data-paper] body{
-  background:linear-gradient(90deg,var(--tint) 23vh,var(--wash) 47vh,var(--wash) calc(100% - 47vh),var(--tint) calc(100% - 23vh)) fixed;
+ body::after{
+  -webkit-mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
  }
+}
+@media(min-width:761px) and (orientation:portrait){
+ body::before{
+  -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
+ }
+ body::after{
+  -webkit-mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
+  mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
+ }
+}
+
+/* 开屏动画随界面样式同步切换：原版水彩使用暖米棉纸与兰花水彩底片，替换绿底 */
+html[data-paper=watercolor] .welcome-splash{
+ background:#faf6ea;color:#203c2f;isolation:isolate;
+}
+html[data-paper=watercolor] .welcome-splash::backdrop{background:#faf6ea}
+html[data-paper=watercolor] .welcome-splash::before,
+html[data-paper=watercolor] .welcome-splash::after{
+ content:"";position:fixed;top:0;bottom:0;left:0;width:50%;max-width:50vh;pointer-events:none;z-index:-1;opacity:.55;
+ background:url('/orchid-paper.webp') left center/auto 100% no-repeat;
+ -webkit-mask-image:linear-gradient(to right,black 48%,rgba(0,0,0,.3) 78%,transparent);
+ mask-image:linear-gradient(to right,black 48%,rgba(0,0,0,.3) 78%,transparent);
+}
+html[data-paper=watercolor] .welcome-splash::after{
+ left:auto;right:0;background-position:right center;
+ -webkit-mask-image:linear-gradient(to left,black 48%,rgba(0,0,0,.3) 78%,transparent);
+ mask-image:linear-gradient(to left,black 48%,rgba(0,0,0,.3) 78%,transparent);
+}
+@media(max-width:760px),(orientation:portrait){
+ html[data-paper=watercolor] .welcome-splash::before,
+ html[data-paper=watercolor] .welcome-splash::after{
+  width:100%;max-width:none;height:min(48vw,44%);bottom:auto;
+  background-position:center top;background-size:100% auto;
+  -webkit-mask-image:linear-gradient(to bottom,black 45%,transparent);
+  mask-image:linear-gradient(to bottom,black 45%,transparent);
+ }
+ html[data-paper=watercolor] .welcome-splash::after{
+  top:auto;bottom:0;background-position:center bottom;
+  -webkit-mask-image:linear-gradient(to top,black 45%,transparent);
+  mask-image:linear-gradient(to top,black 45%,transparent);
+ }
+}
+html[data-paper=watercolor] .welcome-content>img{
+ filter:drop-shadow(0 14px 24px rgba(52,66,46,.16));
+}
+html[data-paper=watercolor] .welcome-wordmark p{color:#6a7a65}
+html[data-paper=watercolor] .welcome-content button{
+ border:1px solid rgba(62,107,72,.3);color:#204533;
+ background:linear-gradient(150deg,rgba(255,255,252,.9),rgba(246,248,241,.76));
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 6px 18px rgba(42,64,46,.12);
+}
+html[data-paper=watercolor] .welcome-content button:hover{
+ background:linear-gradient(155deg,#42725bf2,#1b4f3be8 72%,#36654deb);color:#fff;border-color:#ffffff80;
+}
+
+/* 电脑端对话框专属磨砂玻璃质感 */
+body dialog:not(.welcome-splash)::backdrop{
+ background:rgba(20,38,29,.22);
+ -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
 }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- body dialog:not(.welcome-splash):not(.image-preview),body .plant-card,body .care-row{
-  background:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
+ body dialog:not(.welcome-splash):not(.upload-photo-viewer),
+ body .taxonomy-choice-panel{
+  background:linear-gradient(145deg,rgba(255,255,252,.82),rgba(250,248,240,.66) 62%,rgba(255,255,252,.78));
+  -webkit-backdrop-filter:blur(18px) saturate(135%);backdrop-filter:blur(18px) saturate(135%);
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:inset 0 1px 1px rgba(255,255,255,.95),0 24px 60px -14px rgba(19,44,34,.28);
+ }
+ body dialog:not(.welcome-splash) .dialog-header,
+ body dialog:not(.welcome-splash) .dialog-footer,
+ body .upload-photo-viewer .upload-photo-heading{
+  background:rgba(255,254,249,.62);
+  -webkit-backdrop-filter:blur(12px) saturate(125%);backdrop-filter:blur(12px) saturate(125%);
+ }
+ body .plant-card,body .care-row,body .source-row{
+  background:var(--paper-glass);
   -webkit-backdrop-filter:blur(10px) saturate(115%);backdrop-filter:blur(10px) saturate(115%);
-  border-color:#ffffffbd;box-shadow:inset 0 1px 1px #fffe,0 8px 24px #223c3226;
+  border-color:#ffffffbd;box-shadow:var(--paper-shadow);
  }
 }
-#accountName{color:inherit;text-decoration:none;cursor:pointer}
-body dialog .dialog-header,body dialog .dialog-footer{background:#fffef6ad}
+
+/* 全站统一按钮质感：所有可点击按钮均具备圆角磨砂底座，不裸贴在底片上 */
+.sidebar .nav,.sidebar .side-bottom,.sidebar .install-app,
+.tabs button,.demo-toggle,#accountName,footer button,footer .footer-switch,
+.classification-heading button,.taxon-actions button,.taxonomy-canvas-tools button,
+.unclassified-plants [data-reclassify],.danger-text,.icon-button,.taxonomy-choice-toggle{
+ background:linear-gradient(150deg,rgba(255,255,252,.88),rgba(246,248,241,.74));
+ border:1px solid rgba(255,255,255,.92);border-radius:999px;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 2px 6px rgba(34,58,44,.08),0 1px 2px rgba(34,58,44,.05);
+ color:var(--ink);text-decoration:none;cursor:pointer;
+ transition:transform .16s ease,box-shadow .16s ease,background .16s ease,border-color .16s ease;
+}
+.tabs{gap:10px;padding-bottom:10px}
+.tabs button{padding:7px 15px;font-size:13.5px}
+.tabs button.selected{
+ background:linear-gradient(155deg,#42725bf2,#1b4f3be8 72%,#36654deb);
+ color:#fff;border-color:#ffffff80;
+ box-shadow:inset 0 1px 1px #ffffff87,0 4px 12px rgba(24,56,40,.24);
+}
+.tabs .selected:after{display:none}
+.tabs button.selected span{background:rgba(255,255,255,.22);color:#fff}
+.demo-toggle{padding:6px 13px;font-size:12.5px}
+#accountName{display:inline-flex;align-items:center;padding:6px 14px;min-height:34px;font-size:13px}
+footer button,footer .footer-switch{padding:6px 13px;font-size:12px}
+.danger-text{color:#a14030;border-color:rgba(176,84,64,.26);padding:8px 16px}
+.danger-text:hover{background:rgba(164,84,67,.12);color:#8a2f20}
+.icon-button{display:inline-grid;place-items:center;padding:0;line-height:1}
+.taxonomy-choice-toggle{display:inline-flex!important;align-items:center;padding:4px 12px!important;min-height:30px;margin-top:6px;background:linear-gradient(150deg,rgba(255,255,252,.9),rgba(244,248,239,.78))!important;border:1px solid rgba(62,107,72,.2)!important}
+@media(prefers-reduced-motion:no-preference) and (hover:hover){
+ .sidebar .nav:hover,.sidebar .side-bottom:hover,.sidebar .install-app:hover,
+ .tabs button:hover,.demo-toggle:hover,#accountName:hover,footer button:hover,
+ .classification-heading button:hover,.taxon-actions button:hover,.taxonomy-canvas-tools button:hover{
+  transform:translateY(-1px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.98),0 6px 14px rgba(34,58,44,.14);
+ }
+}
 @media(max-width:760px){
  .sidebar .primary-nav{flex-wrap:nowrap;z-index:30}
- .sidebar .primary-nav .nav{flex:1 1 0;min-width:44px;margin:0;padding-inline:0}
+ .sidebar .primary-nav .nav{flex:1 1 0;min-width:44px;margin:0;padding-inline:0;background:transparent;border-color:transparent;box-shadow:none}
+ .sidebar .primary-nav .nav.active{background:linear-gradient(155deg,#42725bf2,#1b4f3be8 72%,#36654deb);border-color:#ffffff80;color:#fff}
 }

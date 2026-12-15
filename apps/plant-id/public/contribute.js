@@ -1,4 +1,7 @@
 import {renderAuth,credentials} from '/plant-id/auth.js';
+import {registerPlantIdPage} from '/plant-id/nav-shell.js';
+let activeContribute=null;
+function createContributeInstance(){
 const $=selector=>document.querySelector(selector);
 const state={user:null,registration:true,epoch:0,mode:'login'};
 const form=$('#submission-form'),submit=$('#submit-submission'),cancel=$('#cancel-submission-edit');
@@ -387,10 +390,25 @@ async function initPage(){
 }
 
 resetForm();
-window.addEventListener('pagehide',event=>{
+const onPageHide=event=>{
  if(!event.persisted)return;
  document.body.hidden=true;
  clearPrivate();
-});
-window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+};
+const onPageShow=event=>{if(event.persisted)location.reload()};
+window.addEventListener('pagehide',onPageHide);
+window.addEventListener('pageshow',onPageShow);
 void initPage().catch(error=>{status.textContent=error.message});
+return {
+ unmount(){
+  window.removeEventListener('pagehide',onPageHide);
+  window.removeEventListener('pageshow',onPageShow);
+  state.epoch++;loadId++;
+  if($('#auth')?.open)$('#auth').close();
+ }
+};
+}
+registerPlantIdPage('contribute',{
+ mount(){activeContribute=createContributeInstance()},
+ unmount(){activeContribute?.unmount();activeContribute=null}
+});

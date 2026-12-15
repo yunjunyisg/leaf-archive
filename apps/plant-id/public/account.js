@@ -1,5 +1,6 @@
 import {renderAuth,credentials} from '/plant-id/auth.js';
-import {greetingPeriod} from '/plant-id/botanical-art.js';
+import {greetingPeriod,syncIdStyleArt} from '/plant-id/botanical-art.js';
+import {registerPlantIdPage} from '/plant-id/nav-shell.js';
 const $=selector=>document.querySelector(selector);
 const state={user:null,isLibraryAdmin:false,registration:true,epoch:0,mode:'login'};
 
@@ -62,26 +63,6 @@ function renderIdentity(user){
  $('#login-name').textContent=user.username;
 }
 
-$('#name-form').onsubmit=async event=>{
- event.preventDefault();
- if(!state.user)return;
- const token=state.epoch;
- $('#name-status').textContent='';
- $('#save-name').disabled=true;
- $('#profile-name').readOnly=true;
- try{
-  const data=await api('account',{method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({displayName:$('#profile-name').value,userId:state.user.id})});
-  if(token!==state.epoch)return;
-  renderIdentity(data.user);
-  $('#name-status').textContent='用户名已保存';
- }catch(error){
-  if(token===state.epoch)$('#name-status').textContent=error.message;
- }finally{
-  if(token===state.epoch){$('#save-name').disabled=false;$('#profile-name').readOnly=false}
- }
-};
-
 function renderAccount(data){
  state.isLibraryAdmin=Boolean(data.isLibraryAdmin);
  renderIdentity(data.user);
@@ -125,66 +106,88 @@ async function loadAccount(){
  renderAccount(data);
 }
 
-$('#account').onclick=()=>{
- if(!state.user)return showAuth();
- const profileEl=$('#account-profile');if(profileEl&&profileEl.scrollIntoView)profileEl.scrollIntoView({behavior:'smooth',block:'start'});
-};
-$('#account-login').onclick=showAuth;
-$('#auth-close').onclick=()=>$('#auth').close();
-$('#auth').addEventListener('close',()=>{$('#password').value=''});
-$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth(state)};
+function bindAccountPage(){
+ const accountBtn=$('#account');
+ if(accountBtn)accountBtn.onclick=()=>{
+  if(!state.user)return showAuth();
+  const profileEl=$('#account-profile');if(profileEl&&profileEl.scrollIntoView)profileEl.scrollIntoView({behavior:'smooth',block:'start'});
+ };
+ if($('#account-login'))$('#account-login').onclick=showAuth;
+ if($('#auth-close'))$('#auth-close').onclick=()=>$('#auth').close();
+ if($('#auth'))$('#auth').addEventListener('close',()=>{$('#password').value=''});
+ if($('#auth-toggle'))$('#auth-toggle').onclick=()=>{state.mode=state.mode==='login'?'register':'login';renderAuth(state)};
 
-$('#auth-form').onsubmit=async event=>{
- event.preventDefault();
- const token=state.epoch;
- $('#auth-submit').disabled=true;
- $('#auth-toggle').disabled=true;
- try{
-  await api(state.mode,{method:'POST',headers:{'Content-Type':'application/json'},body:credentials(state.mode)});
-  if(token!==state.epoch)return;
-  state.epoch++;
-  $('#auth').close();
-  await loadAccount();
- }catch(error){
-  $($('#auth').open?'#auth-error':'#account-status').textContent=error.message;
- }finally{
-  $('#auth-submit').disabled=false;
-  $('#auth-toggle').disabled=false;
- }
-};
+ if($('#auth-form'))$('#auth-form').onsubmit=async event=>{
+  event.preventDefault();
+  const token=state.epoch;
+  $('#auth-submit').disabled=true;
+  $('#auth-toggle').disabled=true;
+  try{
+   await api(state.mode,{method:'POST',headers:{'Content-Type':'application/json'},body:credentials(state.mode)});
+   if(token!==state.epoch)return;
+   state.epoch++;
+   $('#auth').close();
+   await loadAccount();
+  }catch(error){
+   $($('#auth').open?'#auth-error':'#account-status').textContent=error.message;
+  }finally{
+   $('#auth-submit').disabled=false;
+   $('#auth-toggle').disabled=false;
+  }
+ };
 
-$('#logout').onclick=async()=>{
- $('#logout').disabled=true;
- $('#logout-error').textContent='';
- try{
-  await api('logout',{method:'POST'});
-  clearPrivate();
-  $('#account-status').textContent='已退出识植助手。';
- }catch(error){
-  $(state.user?'#logout-error':'#account-status').textContent=error.message;
- }finally{
-  $('#logout').disabled=false;
- }
-};
+ if($('#name-form'))$('#name-form').onsubmit=async event=>{
+  event.preventDefault();
+  if(!state.user)return;
+  const token=state.epoch;
+  $('#name-status').textContent='';
+  $('#save-name').disabled=true;
+  $('#profile-name').readOnly=true;
+  try{
+   const data=await api('account',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({displayName:$('#profile-name').value,userId:state.user.id})});
+   if(token!==state.epoch)return;
+   renderIdentity(data.user);
+   $('#name-status').textContent='用户名已保存';
+  }catch(error){
+   if(token===state.epoch)$('#name-status').textContent=error.message;
+  }finally{
+   if(token===state.epoch){$('#save-name').disabled=false;$('#profile-name').readOnly=false}
+  }
+ };
 
+ if($('#logout'))$('#logout').onclick=async()=>{
+  $('#logout').disabled=true;
+  $('#logout-error').textContent='';
+  try{
+   await api('logout',{method:'POST'});
+   clearPrivate();
+   $('#account-status').textContent='已退出识植助手。';
+  }catch(error){
+   $(state.user?'#logout-error':'#account-status').textContent=error.message;
+  }finally{
+   $('#logout').disabled=false;
+  }
+ };
+
+ if($('#quitApp'))$('#quitApp').onclick=()=>{
+  if(!confirm('退出识植助手应用？当前账号会保持登录。'))return;
+  if(window.PlantIdApp&&window.PlantIdApp.postMessage)window.PlantIdApp.postMessage('quit');
+  else if(window.plantIdApp&&window.plantIdApp.quit)window.plantIdApp.quit();
+  else if(window.leafApp&&window.leafApp.quit)window.leafApp.quit();
+  else if(window.LeafDownloads&&window.LeafDownloads.postMessage)window.LeafDownloads.postMessage(JSON.stringify({type:'quit'}));
+ };
+ updateApp();
+}
 function appAvailable(){
  return Boolean((window.PlantIdApp&&window.PlantIdApp.postMessage)||(window.plantIdApp&&window.plantIdApp.quit)||(window.leafApp&&window.leafApp.quit)||(window.LeafDownloads&&window.LeafDownloads.postMessage));
 }
 function updateApp(){
  const available=appAvailable();
- $('#quitApp').hidden=!available;
- $('#browserExitNote').hidden=available;
+ if($('#quitApp'))$('#quitApp').hidden=!available;
+ if($('#browserExitNote'))$('#browserExitNote').hidden=available;
 }
-$('#quitApp').onclick=()=>{
- if(!confirm('退出识植助手应用？当前账号会保持登录。'))return;
- if(window.PlantIdApp&&window.PlantIdApp.postMessage)window.PlantIdApp.postMessage('quit');
- else if(window.plantIdApp&&window.plantIdApp.quit)window.plantIdApp.quit();
- else if(window.leafApp&&window.leafApp.quit)window.leafApp.quit();
- else if(window.LeafDownloads&&window.LeafDownloads.postMessage)window.LeafDownloads.postMessage(JSON.stringify({type:'quit'}));
-};
-updateApp();
 window.addEventListener('leaf-app-ready',updateApp);
-setTimeout(updateApp,500);
 
 window.addEventListener('pagehide',event=>{
  if(!event.persisted)return;
@@ -192,4 +195,18 @@ window.addEventListener('pagehide',event=>{
  clearPrivate();
 });
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
-loadAccount().catch(error=>{$('#account-status').textContent=error.message});
+registerPlantIdPage('account',{
+ async mount(){
+  state.epoch++;
+  bindAccountPage();
+  setTimeout(updateApp,500);
+  const currentStyle=document.documentElement.getAttribute('data-paper')==='watercolor'?'watercolor':'pencil';
+  for(const btn of document.querySelectorAll('[data-paper-option]'))btn.setAttribute('aria-pressed',String(btn.getAttribute('data-paper-option')===currentStyle));
+  syncIdStyleArt();
+  await loadAccount().catch(error=>{if($('#account-status'))$('#account-status').textContent=error.message});
+ },
+ unmount(){
+  state.epoch++;
+  if($('#auth')&&$('#auth').open)$('#auth').close();
+ }
+});

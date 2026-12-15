@@ -1,3 +1,4 @@
+import {waitingIconsForPaper} from '/plant-id/botanical-art.js';
 export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
  const dialog=document.querySelector('#ask-dialog');
  const $=id=>dialog.querySelector('#ask-'+id);
@@ -334,7 +335,7 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   const current=new AbortController();
   pending=current;
   const userMessage=message('你',input,true);
-  const typingIcons=[0,5,14,18,21,31,42,54,63,72,77,84].map(n=>'/plant-id/waiting-icons/plant-'+n+'.webp');
+  let typingIcons=waitingIconsForPaper();
   const typingBubble=document.createElement('article');
   typingBubble.className='ask-message ask-typing';
   const typingTitle=document.createElement('strong');
@@ -350,14 +351,22 @@ export function createPlantQuestion({api,isLoggedIn,showAuth,onChatUpdated}={}){
   typingImage.alt='';
   typingImage.src=typingIcons[typingIdx];
   typingImage.addEventListener('animationiteration',()=>{
+   typingIcons=waitingIconsForPaper();
    typingIdx=(typingIdx+1+Math.floor(Math.random()*(typingIcons.length-1)))%typingIcons.length;
    typingImage.src=typingIcons[typingIdx];
   });
+  const onPaperChange=()=>{
+   typingIcons=waitingIconsForPaper();
+   typingIdx=typingIdx%typingIcons.length;
+   typingImage.src=typingIcons[typingIdx];
+  };
+  window.addEventListener('leaf-paper-change',onPaperChange);
   plantSlot.append(typingImage);
   typingBody.append(plantSlot);
   typingBubble.append(typingTitle,typingBody);
   messages.append(typingBubble);
   function stopTyping(){
+   window.removeEventListener('leaf-paper-change',onPaperChange);
    current.signal.removeEventListener('abort',stopTyping);
    typingBubble.remove();
   }

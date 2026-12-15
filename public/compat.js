@@ -176,6 +176,35 @@
 (function () {
  var key = 'leaf.paper.v1';
  var root = document.documentElement;
+ var preloaded = {};
+ function preload(urls) {
+  if (typeof Image === 'undefined') return;
+  for (var i = 0; i < urls.length; i++) {
+   var url = urls[i];
+   if (preloaded[url]) continue;
+   preloaded[url] = true;
+   var img = new Image();
+   img.decoding = 'async';
+   img.src = url;
+   if (typeof img.decode === 'function') img.decode().catch(function () {});
+  }
+ }
+ function warmPapers() {
+  var isId = typeof location !== 'undefined' && location.pathname.indexOf('/plant-id') === 0;
+  preload(isId
+   ? ['/plant-id/rain-paper.webp', '/plant-id/forest-paper.png']
+   : ['/orchid-paper.webp', '/meadow-paper.png']);
+ }
+ function syncLauncherArts(style) {
+  var archiveImg = document.querySelector('.ui-entry-archive img');
+  if (archiveImg) {
+   archiveImg.src = style === 'watercolor' ? '/welcome/plant-88.webp' : '/welcome/plant-0.webp';
+  }
+  var idImg = document.querySelector('.ui-entry-recognition img');
+  if (idImg) {
+   idImg.src = style === 'watercolor' ? '/plant-id/waiting-icons/plant-123.webp' : '/plant-id/icon.svg';
+  }
+ }
  function apply(value) {
   var style = value === 'watercolor' ? 'watercolor' : 'pencil';
   root.setAttribute('data-paper', style);
@@ -183,29 +212,33 @@
   for (var i = 0; i < buttons.length; i++) {
    buttons[i].setAttribute('aria-pressed', String(buttons[i].getAttribute('data-paper-option') === style));
   }
+  syncLauncherArts(style);
+  try {
+   window.dispatchEvent(new CustomEvent('leaf-paper-change', { detail: { style: style } }));
+  } catch (_) {}
  }
  function restore() {
   try { apply(localStorage.getItem(key)); }
   catch (_) { apply(root.getAttribute('data-paper')); }
  }
  restore();
+ warmPapers();
  document.addEventListener('DOMContentLoaded', function () {
   apply(root.getAttribute('data-paper'));
-  var buttons = document.querySelectorAll('[data-paper-option]');
-  for (var i = 0; i < buttons.length; i++) {
-   (function (button) {
-    button.addEventListener('click', function () {
-     var style = button.getAttribute('data-paper-option');
-     apply(style);
-     var note = document.getElementById('paper-note');
-     try {
-      localStorage.setItem(key, style);
-      if (note) note.textContent = '已保存，同一浏览器中的两个应用都会使用此样式。';
-     } catch (_) {
-      if (note) note.textContent = '当前无法保存偏好，本页已切换。';
-     }
-    });
-   })(buttons[i]);
+  warmPapers();
+ });
+ document.addEventListener('click', function (event) {
+  var target = event.target;
+  var button = target && typeof target.closest === 'function' ? target.closest('[data-paper-option]') : null;
+  if (!button) return;
+  var style = button.getAttribute('data-paper-option');
+  apply(style);
+  var note = document.getElementById('paper-note');
+  try {
+   localStorage.setItem(key, style);
+   if (note) note.textContent = '已保存，同一浏览器中的两个应用都会使用此样式。';
+  } catch (_) {
+   if (note) note.textContent = '当前无法保存偏好，本页已切换。';
   }
  });
  window.addEventListener('storage', function (event) {

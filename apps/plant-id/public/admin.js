@@ -1,7 +1,24 @@
 import {startReviews} from '/plant-id/admin-reviews.js';
+import {registerPlantIdPage} from '/plant-id/nav-shell.js';
+let activeAdmin=null;
+function createAdminInstance(initialUrl){
 const $=selector=>document.querySelector(selector);
-window.addEventListener('pagehide',event=>{if(event.persisted)document.body.hidden=true});
-window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()});
+const onPageHide=event=>{if(event.persisted)document.body.hidden=true};
+const onPageShow=event=>{if(event.persisted)location.reload()};
+window.addEventListener('pagehide',onPageHide);
+window.addEventListener('pageshow',onPageShow);
+function syncAdminSidebarOffset(){
+ const rail=document.querySelector('.id-rail');
+ const top=rail&&rail.offsetHeight?Math.ceil(rail.getBoundingClientRect().bottom)+14:88;
+ document.documentElement.style.setProperty('--admin-side-top',Math.max(76,top)+'px');
+}
+syncAdminSidebarOffset();
+window.addEventListener('resize',syncAdminSidebarOffset);
+let railObserver=null;
+if(typeof ResizeObserver!=='undefined'&&document.querySelector('.id-rail')){
+ railObserver=new ResizeObserver(syncAdminSidebarOffset);
+ railObserver.observe(document.querySelector('.id-rail'));
+}
 fetch('/plant-id/api/session',{credentials:'same-origin',cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{
  if(!data||!data.user)return;
  const displayName=data.user.displayName||data.user.username;
@@ -9,32 +26,57 @@ fetch('/plant-id/api/session',{credentials:'same-origin',cache:'no-store'}).then
  if(avatar){const ch=Array.from(displayName)[0];avatar.textContent=ch?ch.toUpperCase():'植'}
  if(name)name.textContent=displayName;
  if(account)account.textContent=displayName;
+ syncAdminSidebarOffset();
 }).catch(()=>{});
 const form=$('#material-form'),submit=$('#publish-material'),status=$('#upload-status');
 const list=$('#materials-list'),listStatus=$('#list-status');
 const previous=$('#previous-page'),next=$('#next-page');
 const pageSize=30;
 const learned=$('#learned-sources');
-const section=location.pathname.split('/').at(-1);
-const pageKey=['reviews','sources','books'].includes(section)?section:'materials';
-const bookMode=pageKey==='books';
-$(pageKey==='materials'||bookMode?'#admin-library':'#admin-'+pageKey).hidden=false;
-$('#admin-'+pageKey+'-nav').setAttribute('aria-current','page');
-if(bookMode){
- $('#library-heading').textContent='书籍导入';
- $('#library-intro').textContent='上传或登记整本书籍，无需填写植物名称。系统会为全书建立文字索引，识别和问答时按植物名自动检索相关页面。';
- $('#title-label').textContent='书名';
- $('#list-title').textContent='已导入书籍';
- form.elements.sourceKind.value='book';
- form.elements.fullBook.checked=true;
- form.elements.note.placeholder='可选：书籍简介或摘录';
- form.elements.sourceDetail.placeholder='例如作者、出版社、年份';
- form.elements.learnLinks.placeholder='每行一个可直接下载的 PDF 书籍链接';
+let pageKey='materials',bookMode=false,reviewsStarted=false;
+function resolvePageKey(urlObj){
+ const s=urlObj.pathname.replace(/\/+$/,'').split('/').at(-1);
+ return ['reviews','sources','books'].includes(s)?s:'materials';
 }
-for(const node of document.querySelectorAll('[data-mode]')){
- const mode=node.dataset.mode;
- if(mode==='none'||(mode==='plants'&&bookMode)||(mode==='books'&&!bookMode))node.hidden=true;
+function applyAdminSection(urlObj){
+ pageKey=resolvePageKey(urlObj);
+ bookMode=pageKey==='books';
+ $('#admin-library').hidden=!(pageKey==='materials'||bookMode);
+ $('#admin-reviews').hidden=pageKey!=='reviews';
+ $('#admin-sources').hidden=pageKey!=='sources';
+ for(const id of ['materials','books','reviews','sources']){
+  const link=$('#admin-'+id+'-nav');
+  if(!link)continue;
+  if(id===pageKey)link.setAttribute('aria-current','page');
+  else link.removeAttribute('aria-current');
+ }
+ if(bookMode){
+  $('#library-heading').textContent='书籍导入';
+  $('#library-intro').textContent='上传或登记整本书籍，无需填写植物名称。系统会为全书建立文字索引，识别和问答时按植物名自动检索相关页面。';
+  $('#title-label').textContent='书名';
+  $('#list-title').textContent='已导入书籍';
+  form.elements.sourceKind.value='book';
+  form.elements.fullBook.checked=true;
+  form.elements.note.placeholder='可选：书籍简介或摘录';
+  form.elements.sourceDetail.placeholder='例如作者、出版社、年份';
+  form.elements.learnLinks.placeholder='每行一个可直接下载的 PDF 书籍链接';
+ }else if(pageKey==='materials'){
+  $('#library-heading').textContent='植物资料库管理';
+  $('#library-intro').textContent='已发布的材料会出现在对应植物的识别卡片中，登录用户可以查看。';
+  $('#title-label').textContent='资料标题';
+  $('#list-title').textContent='已发布资料';
+  form.elements.sourceKind.value='';
+  form.elements.fullBook.checked=false;
+  form.elements.note.placeholder='填写形态特征、区分要点，或摘录链接与附件中的关键信息';
+  form.elements.sourceDetail.placeholder='例如书名、作者和页码';
+  form.elements.learnLinks.placeholder='每行一个公开网页或 PDF 书籍链接';
+ }
+ for(const node of document.querySelectorAll('[data-mode]')){
+  const mode=node.dataset.mode;
+  node.hidden=mode==='none'||(mode==='plants'&&bookMode)||(mode==='books'&&!bookMode);
+ }
 }
+applyAdminSection(new URL(initialUrl||location.href));
 const jsonOptions=(method,value)=>({method,headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
 const bookUploadLimit=1024*1024*1024;
 const attachmentInputs=['attachmentImages','attachmentPdfs','attachmentDocuments'].map(name=>form.elements[name]);
@@ -463,6 +505,36 @@ async function loadBookJobs(){
   if(items.some(item=>item.status==='queued'||item.status==='reading'))bookTimer=setTimeout(loadBookJobs,3000);
  }catch(error){panel.textContent=error.message}
 }
-if(pageKey==='reviews')startReviews({$,el,api,jsonOptions,materialLink,maxManualLinks,pageSize});
-else if(pageKey==='sources')loadSources();
-else{setManualLinks([]);editMode(null);load();loadBookJobs()}
+function loadCurrentAdminSection(){
+ if(pageKey==='reviews'){
+  if(!reviewsStarted){reviewsStarted=true;startReviews({$,el,api,jsonOptions,materialLink,maxManualLinks,pageSize})}
+ }else if(pageKey==='sources'){
+  loadSources();
+ }else{
+  setManualLinks([]);editMode(null);offset=0;load(0);loadBookJobs();
+ }
+}
+loadCurrentAdminSection();
+return {
+ switchView(urlObj){
+  clearTimeout(bookTimer);
+  applyAdminSection(urlObj);
+  loadCurrentAdminSection();
+  syncAdminSidebarOffset();
+ },
+ unmount(){
+  clearTimeout(bookTimer);
+  loadId++;sourceRequest++;
+  if(uploadController)uploadController.abort();
+  if(railObserver)railObserver.disconnect();
+  window.removeEventListener('resize',syncAdminSidebarOffset);
+  window.removeEventListener('pagehide',onPageHide);
+  window.removeEventListener('pageshow',onPageShow);
+ }
+};
+}
+registerPlantIdPage('admin',{
+ mount(url){activeAdmin=createAdminInstance(url)},
+ switchView(url){return activeAdmin?.switchView(url)},
+ unmount(){activeAdmin?.unmount();activeAdmin=null}
+});

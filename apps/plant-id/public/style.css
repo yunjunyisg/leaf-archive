@@ -577,17 +577,3 @@ body.id-app dialog:not(#photo-dialog),.id-rail,.id-mobile-nav,.id-app .topbar,.i
 .paper-options span{font-size:16px;font-weight:700}
 .paper-options small{font-size:13px;color:#385346}
 #paper-note{font-size:13px;line-height:1.6;margin:0}
-/* 中间用同一张底片的柔焦层衔接，左右原画仍按短边等比显示。 */
-@media(min-width:761px) and (orientation:landscape){
- html::before{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:var(--scene) center/cover no-repeat;filter:blur(24px);transform:scale(1.1);
- }
- html{--scene:url('/plant-id/rain-paper.webp')}
- html[data-paper=pencil]{--scene:url('/plant-id/forest-paper.png')}
- body.id-app{--tint:#faf8ee;--wash:#faf8ee93}
- html[data-paper=pencil] body.id-app{--tint:#eff9f4;--wash:#eff9f46b}
- html[data-paper] body.id-app{
-  background:linear-gradient(90deg,var(--tint) 23vh,var(--wash) 47vh,var(--wash) calc(100% - 47vh),var(--tint) calc(100% - 23vh)) fixed;
- }
-}
