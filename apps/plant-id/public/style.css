@@ -60,7 +60,6 @@ footer{
 .candidate-description{margin:1rem 0;line-height:1.7;overflow-wrap:anywhere}
 .candidate-description h4,.candidate-description p{margin:.25rem 0}
 .candidate-description small{color:var(--muted)}
-
 #ask-dialog{
  width:min(640px,calc(100% - 28px));height:min(760px,calc(100dvh - 48px));max-height:none;
  padding:0;overflow:hidden;border-radius:22px;background:#f3f6ef
@@ -91,7 +90,6 @@ footer{
 #ask-notes small{display:block;color:var(--muted);margin-bottom:2px}
 .history-actions{display:flex;gap:6px;align-items:center}
 .history-actions>*{padding:8px 10px;white-space:nowrap}
-
 #ask-messages{display:flex;flex-direction:column;gap:12px}
 .ask-message{align-self:flex-start;max-width:94%;padding:11px 14px;background:#fff;border:1px solid var(--line);border-radius:4px 16px 16px 16px}
 .ask-message.user{align-self:flex-end;background:#214b38;color:white;border-color:transparent;border-radius:16px 4px 16px 16px}
@@ -118,7 +116,6 @@ footer{
  .ask-header{padding-top:max(10px,env(safe-area-inset-top))}
  .ask-message{max-width:97%}
 }
-
 /* The native clients and website share this interface. */
 .id-app{
  --paper:#f5f5ed;--ink:#20382d;--line:#dfe5d7;--green:#193e31;--muted:#596e60;
@@ -158,7 +155,7 @@ footer{
 .id-app .consent{margin-block:13px}
 .id-app #auth{width:min(680px,calc(100vw - 24px));padding:0}
 .id-auth-frame{display:grid;grid-template-columns:160px minmax(0,1fr)}
-.id-auth-art{display:grid;place-items:center;background:#e3ebd6;padding:14px}
+.id-auth-art{display:grid;place-items:center;background:#e3ebd688;padding:14px}
 .id-auth-art img{max-width:100%;object-fit:contain}
 .id-auth-frame form{padding:24px}
 @media(max-width:540px){
@@ -199,7 +196,6 @@ footer{
 .result-fold>summary:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:14px}
 .result-fold[open]>summary{border-bottom:1px solid var(--line)}
 .result-fold>.result{margin:0;border:0;border-radius:0 0 14px 14px}
-
 #library-admin-link{margin:0 10px 8px 0}
 .admin-main{width:min(var(--content),calc(100% - 2 * var(--gutter)));margin:24px auto}
 .material-list{margin-top:18px}
@@ -344,7 +340,6 @@ footer{
  .identify-skeleton span,.ask-typing-dots span{animation:none!important}
  .app-card,.account-stat{transition:none!important;transform:none!important}
 }
-
 /* 野外笔记本（自然呼吸版）：阳光棉纸流、通透漂浮顶栏、手绘植物舒缓闪烁等待区 */
 .id-app,body{
  --paper:#fcfbf7;--ink:#222b25;--green:#3e6b48;--muted:#5c6a60;--line:rgba(34,43,37,.09);
@@ -453,7 +448,6 @@ input:not([type=checkbox]):not(.visually-hidden),textarea{
  pointer-events:none;
 
 }
-
 @media(max-width:760px){
  .id-app{padding-bottom:70px}
  .id-rail{display:none}
@@ -466,7 +460,6 @@ input:not([type=checkbox]):not(.visually-hidden),textarea{
 @media(prefers-reduced-motion:reduce){
  .twinkle-icon,.ask-typing-icon{animation:none!important;opacity:.92;transform:translate(-50%,-50%) scale(1)}
 }
-
 /* 两端共用磨砂材质 */
 body.id-app{
  --paper-glass:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
@@ -474,7 +467,6 @@ body.id-app{
  background:#faf8ee;
  isolation:isolate;
 }
-
 /* 正方形底片按短边等比缩放，保留画面两端，向中间纸色渐隐。 */
 @media(min-width:761px){
  body.id-app::before,body.id-app::after{
@@ -503,13 +495,13 @@ body.id-app{
   mask-image:linear-gradient(to top,black 64%,transparent);
  }
 }
-.id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
+body.id-app dialog:not(#photo-dialog),.id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
  background:rgba(255,254,249,.9);
  border:1px solid #ffffffbd;
  box-shadow:var(--paper-shadow);
 }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- .id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
+ body.id-app dialog:not(#photo-dialog),.id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
   background:var(--paper-glass);
   -webkit-backdrop-filter:blur(10px) saturate(115%);
   backdrop-filter:blur(10px) saturate(115%);
@@ -542,7 +534,7 @@ body.id-app{
   mask-image:linear-gradient(black,#000a 44%,transparent);
  }
  body.id-app::after{
-  inset:auto 0 0;background-position:center bottom;opacity:.52;
+  inset:auto 0 0;height:min(77vw,48%);background-position:center bottom;opacity:.72;
   mask-image:linear-gradient(to top,black,#0009 37%,transparent);
  }
  .id-mobile-nav{
@@ -552,12 +544,10 @@ body.id-app{
  .id-mobile-nav .id-nav-item{padding-inline:3px;min-height:44px}
  .id-app{padding-bottom:calc(94px + env(safe-area-inset-bottom))}
 }
-
 .id-app .subtle,.id-app .ask-quick button{border-radius:999px;color:#204835}
 .id-app .dropzone.dragover{background:#dae9d6}
 .id-app .button:disabled{opacity:.6}
-
-#sample-result{width:min(480px,92vw);padding:24px;background:#fffdf4ed;backdrop-filter:blur(15px);border:1px solid white;border-radius:24px}
+#sample-result{width:min(480px,92vw);padding:24px;border:1px solid white;border-radius:24px}
 #sample-result .sample-tabs{display:flex;gap:12px;margin:18px 0}
 .sample-tabs button{background:none;border:0;padding:6px 0;color:#345747}
 .sample-tabs [aria-pressed=true]{box-shadow:0 2px #235744;font-weight:bold}
@@ -568,15 +558,9 @@ body.id-app{
 [data-paper=pencil] body.id-app::before,[data-paper=pencil] body.id-app::after{
  background-image:url('/plant-id/forest-paper.png');opacity:.72;
 }
-@media(min-width:1000px){
- [data-paper=pencil] .id-app[data-view=identify] .single-main:has(#identify-view:not([hidden])){
-  width:min(680px,55%);margin-left:clamp(32px,8vw,150px);
- }
-}
 @media(max-width:760px){
  [data-paper=pencil] body.id-app::after{opacity:.88}
 }
-
 /* 使用实际底片作预览，当前项同时显示对勾 */
 .paper-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .paper-options button[data-paper-option]{
@@ -593,3 +577,17 @@ body.id-app{
 .paper-options span{font-size:16px;font-weight:700}
 .paper-options small{font-size:13px;color:#385346}
 #paper-note{font-size:13px;line-height:1.6;margin:0}
+/* 中间用同一张底片的柔焦层衔接，左右原画仍按短边等比显示。 */
+@media(min-width:761px) and (orientation:landscape){
+ html::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--scene) center/cover no-repeat;filter:blur(24px);transform:scale(1.1);
+ }
+ html{--scene:url('/plant-id/rain-paper.webp')}
+ html[data-paper=pencil]{--scene:url('/plant-id/forest-paper.png')}
+ body.id-app{--tint:#faf8ee;--wash:#faf8ee93}
+ html[data-paper=pencil] body.id-app{--tint:#eff9f4;--wash:#eff9f46b}
+ html[data-paper] body.id-app{
+  background:linear-gradient(90deg,var(--tint) 23vh,var(--wash) 47vh,var(--wash) calc(100% - 47vh),var(--tint) calc(100% - 23vh)) fixed;
+ }
+}

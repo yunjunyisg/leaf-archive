@@ -397,7 +397,7 @@ body{
   transform:scaleX(-1);
  }
  body::after{
-  inset:auto 0 0;background-position:center bottom;opacity:.52;
+  inset:auto 0 0;height:min(77vw,48%);background-position:center bottom;opacity:.72;
   mask-image:linear-gradient(to top,black,#0009 37%,transparent);
  }
  .sidebar{
@@ -424,4 +424,31 @@ body{
 }
 @media(max-width:760px){
  [data-paper=pencil] body::after{opacity:.8}
+}
+/* 中间用同一张底片的柔焦层衔接，左右原画仍按短边等比显示。 */
+@media(min-width:761px) and (orientation:landscape){
+ html::before{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--scene) center/cover no-repeat;filter:blur(24px);transform:scale(1.1);
+ }
+ html{--scene:url('/orchid-paper.webp')}
+ html[data-paper=pencil]{--scene:url('/meadow-paper.png')}
+ body{--tint:#faf8ee;--wash:#faf8ee93}
+ html[data-paper=pencil] body{--tint:#fff5eb;--wash:#fff5eb78}
+ html[data-paper] body{
+  background:linear-gradient(90deg,var(--tint) 23vh,var(--wash) 47vh,var(--wash) calc(100% - 47vh),var(--tint) calc(100% - 23vh)) fixed;
+ }
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ body dialog:not(.welcome-splash):not(.image-preview),body .plant-card,body .care-row{
+  background:linear-gradient(135deg,#ffffffac,#fffef657 76%,#ffffff90);
+  -webkit-backdrop-filter:blur(10px) saturate(115%);backdrop-filter:blur(10px) saturate(115%);
+  border-color:#ffffffbd;box-shadow:inset 0 1px 1px #fffe,0 8px 24px #223c3226;
+ }
+}
+#accountName{color:inherit;text-decoration:none;cursor:pointer}
+body dialog .dialog-header,body dialog .dialog-footer{background:#fffef6ad}
+@media(max-width:760px){
+ .sidebar .primary-nav{flex-wrap:nowrap;z-index:30}
+ .sidebar .primary-nav .nav{flex:1 1 0;min-width:44px;margin:0;padding-inline:0}
 }
