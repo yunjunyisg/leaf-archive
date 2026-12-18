@@ -190,7 +190,12 @@
   }
  }
  function warmPapers() {
-  preload(['/plant-id/rain-paper.webp', '/plant-id/forest-paper.png']);
+  var variant = window.matchMedia && (window.matchMedia('(min-aspect-ratio:4/3)').matches ? 'wide' :
+   window.matchMedia('(max-aspect-ratio:3/4)').matches ? 'tall' : '');
+  function paper(url) {
+   return variant ? url.replace(/\.png$/, '-' + variant + '.webp') : url;
+  }
+  preload(['/plant-id/rain-paper.webp', '/plant-id/forest-paper.png'].map(paper));
  }
  function apply(value) {
   var style = value === 'watercolor' ? 'watercolor' : 'pencil';

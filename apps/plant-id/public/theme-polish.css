@@ -1,15 +1,6 @@
 /* 识植助手视觉精修：去中间底片模糊、电脑端对话框磨砂、统一按钮质感、固定后台侧栏、双风格装饰 */
 
-@media(min-width:761px) and (orientation:portrait){
- body.id-app::before{
-  -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
- body.id-app::after{
-  -webkit-mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
-}
+
 
 /* 2. 电脑端所有对话框的真正磨砂玻璃质感 */
 body.id-app dialog::backdrop{

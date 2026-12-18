@@ -3,6 +3,8 @@ import paperShellJs from '../public/paper-shell.js?raw';
 import taxonomyEditorJs from '../public/taxonomy-editor.js?raw';
 import photoDateJs from '../shared/photo-date.js?raw';
 import choiceLayoutJs from '../shared/choice-layout.js?raw';
+import meadowPaperWide from '../public/meadow-paper-wide.webp';
+import meadowPaperTall from '../public/meadow-paper-tall.webp';
 import meadowPaper from '../public/meadow-paper.png';
 import orchidPaper from '../public/orchid-paper.webp';
 import mapRelief from '../public/map-relief.webp';
@@ -247,6 +249,8 @@ if(u.pathname==='/origins'||u.pathname==='/origins/')return new Response(originM
 if(u.pathname.startsWith('/map-boundaries/')){const countryMatch=/^\/map-boundaries\/admin1\/([A-Z]{2})\.json$/.exec(u.pathname);const data=(countryMatch?admin1Countries[countryMatch[1]]:null)||{'/map-boundaries/admin1.json':admin1Json,'/map-boundaries/US-counties.json':usCountiesJson,'/map-boundaries/AU-admin2.json':auCountiesJson}[u.pathname];if(data)return publicBinary(request,data,'application/json; charset=utf-8',{'Content-Encoding':'gzip','Cache-Control':'public, max-age=3600, no-transform'});}
 if(u.pathname==='/origin-map.js')return publicAsset(request,originMapJs,'text/javascript; charset=utf-8');
 if(u.pathname==='/origin-map.css')return publicAsset(request,originMapCss,'text/css; charset=utf-8');
+if(u.pathname==='/meadow-paper-wide.webp')return publicAsset(request,meadowPaperWide,'image/webp',true);
+if(u.pathname==='/meadow-paper-tall.webp')return publicAsset(request,meadowPaperTall,'image/webp',true);
 if(u.pathname==='/meadow-paper.png')return publicAsset(request,meadowPaper,'image/png',true);
 if(u.pathname==='/orchid-paper.webp')return publicAsset(request,orchidPaper,'image/webp',true);
 if(u.pathname==='/map-relief.webp')return publicAsset(request,mapRelief,'image/webp',true);

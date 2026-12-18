@@ -29,6 +29,8 @@ export function createPublicPages({ materials, references, hash }) {
   files.set('admin-reviews.js', ['admin-reviews.js', 'text/javascript; charset=utf-8']);
   files.set('admin.js', ['admin.js', 'text/javascript; charset=utf-8']);
   files.set('forest-paper.png', ['forest-paper.png', 'image/png']);
+  files.set('forest-paper-wide.webp', ['forest-paper-wide.webp', 'image/webp']);
+  files.set('forest-paper-tall.webp', ['forest-paper-tall.webp', 'image/webp']);
   files.set('rain-paper.webp', ['rain-paper.webp', 'image/webp']);
   for (const n of [0, 5, 14, 18, 21, 31, 42, 54, 63, 72, 77, 84, 86, 88, 92, 96, 102, 108, 113, 123, 127, 130, 134, 141])
     files.set('waiting-icons/plant-' + n + '.webp', ['waiting-icons/plant-' + n + '.webp', 'image/webp']);

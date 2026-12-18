@@ -467,30 +467,15 @@ body.id-app{
  background:#faf8ee;
  isolation:isolate;
 }
-/* 横屏直接铺满整张原图，保留上下边缘和连续的底部构图。 */
-@media(min-width:761px) and (orientation:landscape){
- body.id-app::before{
-  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.48;
-  background:url('/plant-id/rain-paper.webp') center/100% 100% no-repeat;
- }
+/* 按视口比例选画幅，整幅等比铺满，保留底部。 */
+:root{--wash:url(/plant-id/rain-paper.webp);--drawing:url(/plant-id/forest-paper.png)}
+@media(min-aspect-ratio:4/3){:root{--drawing:url(/plant-id/forest-paper-wide.webp)}}
+@media(max-aspect-ratio:3/4){:root{--drawing:url(/plant-id/forest-paper-tall.webp)}}
+body.id-app::before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:0.48;
+ background:var(--wash) center bottom/cover no-repeat;
 }
-@media(min-width:761px) and (orientation:portrait){
- body.id-app::before,body.id-app::after{
-  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
-  opacity:.48;background:url('/plant-id/rain-paper.webp') center top/100% auto no-repeat;
- }
- body.id-app::before,body.id-app::after{
-  width:100%;max-width:none;height:50vw;left:0;bottom:auto;
-  background-size:100% auto;background-position:center top;
-  -webkit-mask-image:linear-gradient(to bottom,black 64%,transparent);
-  mask-image:linear-gradient(to bottom,black 64%,transparent);
- }
- body.id-app::after{
-  top:auto;bottom:0;background-position:center bottom;
-  -webkit-mask-image:linear-gradient(to top,black 64%,transparent);
-  mask-image:linear-gradient(to top,black 64%,transparent);
- }
-}
+[data-paper=pencil] body.id-app::before{background-image:var(--drawing);opacity:0.72}
 body.id-app dialog:not(#photo-dialog),.id-rail,.id-mobile-nav,.id-app .topbar,.id-app .workspace,.id-app .result,.id-app .history,.id-app .dropzone,.id-app .ask-quick button,.id-app .subtle,.id-app .pick,.app-card{
  background:rgba(255,254,249,.9);
  border:1px solid #ffffffbd;
@@ -522,17 +507,7 @@ body.id-app dialog:not(#photo-dialog),.id-rail,.id-mobile-nav,.id-app .topbar,.i
 }
 @media(max-width:760px){
  body.id-app{background:linear-gradient(162deg,#f5efde,#fcf9f0 47%,#ecf0e4);min-height:100vh}
- /* 上下插画分开渐隐 */
- body.id-app::before,body.id-app::after{
-  content:"";position:fixed;pointer-events:none;z-index:-1;
-  inset:0 0 auto;height:min(49vw,48%);opacity:.57;
-  background:url('/plant-id/rain-paper.webp') center top/100% auto no-repeat;
-  mask-image:linear-gradient(black,#000a 44%,transparent);
- }
- body.id-app::after{
-  inset:auto 0 0;height:min(77vw,48%);background-position:center bottom;opacity:.72;
-  mask-image:linear-gradient(to top,black,#0009 37%,transparent);
- }
+
  .id-mobile-nav{
   inset:auto 12px calc(10px + env(safe-area-inset-bottom));
   border-radius:28px;padding:6px;gap:2px;
@@ -551,12 +526,7 @@ body.id-app dialog:not(#photo-dialog),.id-rail,.id-mobile-nav,.id-app .topbar,.i
 #account-greeting,#account,#rail-account-name{overflow-wrap:anywhere}
 #name-form .button{margin-top:8px}
 [data-paper=pencil] body.id-app{background:#eff9f4}
-[data-paper=pencil] body.id-app::before,[data-paper=pencil] body.id-app::after{
- background-image:url('/plant-id/forest-paper.png');opacity:.72;
-}
-@media(max-width:760px){
- [data-paper=pencil] body.id-app::after{opacity:.88}
-}
+
 /* 使用实际底片作预览，当前项同时显示对勾 */
 .paper-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
 .paper-options button[data-paper-option]{

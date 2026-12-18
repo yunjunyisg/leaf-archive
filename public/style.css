@@ -329,30 +329,15 @@ body{
  isolation:isolate;
 }
 
-/* 横屏直接铺满整张原图，保留上下边缘和连续的底部构图。 */
-@media(min-width:761px) and (orientation:landscape){
- body::before{
-  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.39;
-  background:url('/orchid-paper.webp') center/100% 100% no-repeat;
- }
+/* 按视口比例选画幅，整幅等比铺满，保留底部。 */
+:root{--wash:url(/orchid-paper.webp);--drawing:url(/meadow-paper.png)}
+@media(min-aspect-ratio:4/3){:root{--drawing:url(/meadow-paper-wide.webp)}}
+@media(max-aspect-ratio:3/4){:root{--drawing:url(/meadow-paper-tall.webp)}}
+body::before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:0.39;
+ background:var(--wash) center bottom/cover no-repeat;
 }
-@media(min-width:761px) and (orientation:portrait){
- body::before,body::after{
-  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
-  opacity:.39;background:url('/orchid-paper.webp') center top/100% auto no-repeat;
- }
- body::before,body::after{
-  width:100%;max-width:none;height:50vw;left:0;bottom:auto;
-  background-size:100% auto;background-position:center top;
-  -webkit-mask-image:linear-gradient(to bottom,black 64%,transparent);
-  mask-image:linear-gradient(to bottom,black 64%,transparent);
- }
- body::after{
-  top:auto;bottom:0;background-position:center bottom;
-  -webkit-mask-image:linear-gradient(to top,black 64%,transparent);
-  mask-image:linear-gradient(to top,black 64%,transparent);
- }
-}
+[data-paper=pencil] body::before{background-image:var(--drawing);opacity:0.64}
 .sidebar,.plant-card,.secondary,.view-switch,.export,.care-row,.source-row{
  background:rgba(255,254,249,.9);
  border:1px solid #ffffffbd;
@@ -384,18 +369,7 @@ body{
 }
 @media(max-width:760px){
  body{background:linear-gradient(162deg,#f5efde,#fcf9f0 47%,#ecf0e4);min-height:100vh}
- /* 上下插画分开渐隐 */
- body::before,body::after{
-  content:"";position:fixed;pointer-events:none;z-index:-1;
-  inset:0 0 auto;height:min(49vw,48%);opacity:.57;
-  background:url('/orchid-paper.webp') center top/100% auto no-repeat;
-  mask-image:linear-gradient(black,#000a 44%,transparent);
-  transform:scaleX(-1);
- }
- body::after{
-  inset:auto 0 0;height:min(77vw,48%);background-position:center bottom;opacity:.72;
-  mask-image:linear-gradient(to top,black,#0009 37%,transparent);
- }
+
  .sidebar{
   background:transparent;box-shadow:none;border:0;
   -webkit-backdrop-filter:none;backdrop-filter:none;
@@ -415,23 +389,7 @@ body{
 .plant-card{border-radius:22px;padding:10px}
 .sidebar .nav.active .count{color:white;background:#ffffff24}
 [data-paper=pencil] body{background:#fff5eb}
-[data-paper=pencil] body::before,[data-paper=pencil] body::after{
- background-image:url('/meadow-paper.png');transform:none;opacity:.64;
-}
-@media(max-width:760px){
- [data-paper=pencil] body::after{opacity:.8}
-}
 
-@media(min-width:761px) and (orientation:portrait){
- body::before{
-  -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
- body::after{
-  -webkit-mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
-}
 
 /* 水彩开屏使用纯暖米色，兰花底片仅在进入页面后显示。 */
 html[data-paper=watercolor] .welcome-splash,

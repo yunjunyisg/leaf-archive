@@ -94,41 +94,17 @@
 }
 .ui-delete form>button{background:#934936;border-color:#934936}
 
-body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee;--art:url('/orchid-paper.webp')}
-[data-paper=pencil] body.ui-account,[data-paper=pencil] body.ui-admin{background:#fff5eb;--art:url('/meadow-paper.png')}
-
-/* 横屏直接铺满整张原图，保留上下边缘和连续的底部构图。 */
-@media(min-width:761px) and (orientation:landscape){
- body.ui-account::before,body.ui-admin::before{
-  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.56;
-  background:var(--art) center/100% 100% no-repeat;
- }
+body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee}
+[data-paper=pencil] body.ui-account,[data-paper=pencil] body.ui-admin{background:#fff5eb}
+/* 按视口比例选画幅，整幅等比铺满，保留底部。 */
+:root{--wash:url(/orchid-paper.webp);--drawing:url(/meadow-paper.png)}
+@media(min-aspect-ratio:4/3){:root{--drawing:url(/meadow-paper-wide.webp)}}
+@media(max-aspect-ratio:3/4){:root{--drawing:url(/meadow-paper-tall.webp)}}
+body.ui-account::before,body.ui-admin::before{
+ content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:0.56;
+ background:var(--wash) center bottom/cover no-repeat;
 }
-@media(min-width:761px) and (orientation:portrait){
- body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
-  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
-  opacity:.56;background:var(--art) center top/100% auto no-repeat;
- }
- body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
-  width:100%;max-width:none;height:50vw;left:0;bottom:auto;
-  background-size:100% auto;background-position:center top;
-  -webkit-mask-image:linear-gradient(to bottom,black 64%,transparent);
-  mask-image:linear-gradient(to bottom,black 64%,transparent);
- }
- body.ui-account::after,body.ui-admin::after{
-  top:auto;bottom:0;background-position:center bottom;
-  -webkit-mask-image:linear-gradient(to top,black 64%,transparent);
-  mask-image:linear-gradient(to top,black 64%,transparent);
- }
-}
-@media(max-width:760px){
- body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
-  content:"";position:fixed;top:0;right:0;bottom:auto;left:0;inset:0 0 auto;pointer-events:none;z-index:-1;
-  height:44%;height:min(49vw,48%);background:var(--art) center top/100% auto no-repeat;
-  opacity:.65;-webkit-mask-image:linear-gradient(black,transparent);mask-image:linear-gradient(black,transparent);
- }
- body.ui-account::after,body.ui-admin::after{top:auto;bottom:0;inset:auto 0 0;background-position:center bottom;-webkit-mask-image:linear-gradient(to top,black,transparent);mask-image:linear-gradient(to top,black,transparent)}
-}
+[data-paper=pencil] body.ui-account::before,[data-paper=pencil] body.ui-admin::before{background-image:var(--drawing);opacity:0.64}
 
 /* 使用实际底片作预览，当前项同时显示对勾 */
 .paper-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
@@ -146,16 +122,7 @@ body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee;--art:url('/o
 .paper-options span{font-size:16px;font-weight:700}
 .paper-options small{font-size:13px;color:#385346}
 #paper-note{font-size:13px;line-height:1.6;margin:0}
-@media(min-width:761px) and (orientation:portrait){
- body.ui-account::before,body.ui-admin::before{
-  -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
- body.ui-account::after,body.ui-admin::after{
-  -webkit-mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to top,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
-}
+
 body.ui-admin dialog::backdrop{
  background:rgba(20,38,29,.22);
  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
