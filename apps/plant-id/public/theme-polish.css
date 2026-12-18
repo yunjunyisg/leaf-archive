@@ -1,15 +1,23 @@
 /* 识植助手视觉精修：去中间底片模糊、电脑端对话框磨砂、统一按钮质感、固定后台侧栏、双风格装饰 */
 
-/* 1. 两侧/上下清晰展示原画底片，平滑融进纯净棉纸底色，绝不对底片中间做模糊磨砂 */
-@media(min-width:761px){
- body.id-app::before{
-  -webkit-mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
+/* 横屏用原画中央的空白纸纹铺底，角落沿弧线过渡，避免直线接缝。 */
+@media(min-width:761px) and (orientation:landscape){
+ body.id-app{--sheet-art:url('/plant-id/rain-paper.webp');--sheet-tint:#faf8ee85}
+ [data-paper=pencil] body.id-app{--sheet-art:url('/plant-id/forest-paper.png');--sheet-tint:#eff9f447}
+ body.id-app, [data-paper=pencil] body.id-app{
+  background-image:linear-gradient(var(--sheet-tint),var(--sheet-tint)),var(--sheet-art);
+  background-size:cover,250vw auto;
+  background-position:center,center 33%;
+  background-repeat:no-repeat;
+  background-attachment:fixed;
  }
- body.id-app::after{
-  -webkit-mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
+ body.id-app::before,body.id-app::after{
+  width:50%;max-width:62vh;
+  -webkit-mask-image:radial-gradient(ellipse 100% 155% at var(--edge) 50%,black 40%,#000d 57%,#0005 80%,transparent 100%);
+  mask-image:radial-gradient(ellipse 100% 155% at var(--edge) 50%,black 40%,#000d 57%,#0005 80%,transparent 100%);
  }
+ body.id-app::before{--edge:left}
+ body.id-app::after{--edge:right}
 }
 @media(min-width:761px) and (orientation:portrait){
  body.id-app::before{
