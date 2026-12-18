@@ -97,22 +97,18 @@
 body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee;--art:url('/orchid-paper.webp')}
 [data-paper=pencil] body.ui-account,[data-paper=pencil] body.ui-admin{background:#fff5eb;--art:url('/meadow-paper.png')}
 
-/* 正方形底片按短边等比缩放，保留画面两端，向中间纸色渐隐。 */
-@media(min-width:761px){
- body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
-  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
-  width:50%;max-width:50vh;right:auto;opacity:.56;
-  background:var(--art) left center/auto 100% no-repeat;
-  -webkit-mask-image:linear-gradient(to right,black 64%,transparent);
-  mask-image:linear-gradient(to right,black 64%,transparent);
- }
- body.ui-account::after,body.ui-admin::after{
-  left:auto;right:0;background-position:right center;
-  -webkit-mask-image:linear-gradient(to left,black 64%,transparent);
-  mask-image:linear-gradient(to left,black 64%,transparent);
+/* 横屏直接铺满整张原图，保留上下边缘和连续的底部构图。 */
+@media(min-width:761px) and (orientation:landscape){
+ body.ui-account::before,body.ui-admin::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.56;
+  background:var(--art) center/100% 100% no-repeat;
  }
 }
 @media(min-width:761px) and (orientation:portrait){
+ body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
+  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
+  opacity:.56;background:var(--art) center top/100% auto no-repeat;
+ }
  body.ui-account::before,body.ui-admin::before,body.ui-account::after,body.ui-admin::after{
   width:100%;max-width:none;height:50vw;left:0;bottom:auto;
   background-size:100% auto;background-position:center top;
@@ -150,17 +146,6 @@ body.ui-account,body.ui-admin{isolation:isolate;background:#faf8ee;--art:url('/o
 .paper-options span{font-size:16px;font-weight:700}
 .paper-options small{font-size:13px;color:#385346}
 #paper-note{font-size:13px;line-height:1.6;margin:0}
-/* 去除底片中间模糊层：两侧/上下清晰展示原画，平滑融进纯净纸色 */
-@media(min-width:761px){
- body.ui-account::before,body.ui-admin::before{
-  -webkit-mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
- body.ui-account::after,body.ui-admin::after{
-  -webkit-mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
-}
 @media(min-width:761px) and (orientation:portrait){
  body.ui-account::before,body.ui-admin::before{
   -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);

@@ -467,22 +467,18 @@ body.id-app{
  background:#faf8ee;
  isolation:isolate;
 }
-/* 正方形底片按短边等比缩放，保留画面两端，向中间纸色渐隐。 */
-@media(min-width:761px){
- body.id-app::before,body.id-app::after{
-  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
-  width:50%;max-width:50vh;right:auto;opacity:.48;
-  background:url('/plant-id/rain-paper.webp') left center/auto 100% no-repeat;
-  -webkit-mask-image:linear-gradient(to right,black 64%,transparent);
-  mask-image:linear-gradient(to right,black 64%,transparent);
- }
- body.id-app::after{
-  left:auto;right:0;background-position:right center;
-  -webkit-mask-image:linear-gradient(to left,black 64%,transparent);
-  mask-image:linear-gradient(to left,black 64%,transparent);
+/* 横屏直接铺满整张原图，保留上下边缘和连续的底部构图。 */
+@media(min-width:761px) and (orientation:landscape){
+ body.id-app::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.48;
+  background:url('/plant-id/rain-paper.webp') center/100% 100% no-repeat;
  }
 }
 @media(min-width:761px) and (orientation:portrait){
+ body.id-app::before,body.id-app::after{
+  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
+  opacity:.48;background:url('/plant-id/rain-paper.webp') center top/100% auto no-repeat;
+ }
  body.id-app::before,body.id-app::after{
   width:100%;max-width:none;height:50vw;left:0;bottom:auto;
   background-size:100% auto;background-position:center top;

@@ -329,22 +329,18 @@ body{
  isolation:isolate;
 }
 
-/* 正方形底片按短边等比缩放，保留画面两端，向中间纸色渐隐。 */
-@media(min-width:761px){
- body::before,body::after{
-  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
-  width:50%;max-width:50vh;right:auto;opacity:.39;
-  background:url('/orchid-paper.webp') left center/auto 100% no-repeat;
-  -webkit-mask-image:linear-gradient(to right,black 64%,transparent);
-  mask-image:linear-gradient(to right,black 64%,transparent);
- }
- body::after{
-  left:auto;right:0;background-position:right center;
-  -webkit-mask-image:linear-gradient(to left,black 64%,transparent);
-  mask-image:linear-gradient(to left,black 64%,transparent);
+/* 横屏直接铺满整张原图，保留上下边缘和连续的底部构图。 */
+@media(min-width:761px) and (orientation:landscape){
+ body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.39;
+  background:url('/orchid-paper.webp') center/100% 100% no-repeat;
  }
 }
 @media(min-width:761px) and (orientation:portrait){
+ body::before,body::after{
+  content:"";position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:-1;
+  opacity:.39;background:url('/orchid-paper.webp') center top/100% auto no-repeat;
+ }
  body::before,body::after{
   width:100%;max-width:none;height:50vw;left:0;bottom:auto;
   background-size:100% auto;background-position:center top;
@@ -426,17 +422,6 @@ body{
  [data-paper=pencil] body::after{opacity:.8}
 }
 
-/* 去除底片中间模糊层：两侧/上下清晰展示原画，平滑融进纯净棉纸底色 */
-@media(min-width:761px){
- body::before{
-  -webkit-mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to right,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
- body::after{
-  -webkit-mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
-  mask-image:linear-gradient(to left,black 46%,rgba(0,0,0,.38) 76%,transparent);
- }
-}
 @media(min-width:761px) and (orientation:portrait){
  body::before{
   -webkit-mask-image:linear-gradient(to bottom,black 46%,rgba(0,0,0,.38) 76%,transparent);
