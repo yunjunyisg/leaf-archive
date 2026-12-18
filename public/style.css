@@ -448,37 +448,10 @@ body{
  }
 }
 
-/* 开屏动画随界面样式同步切换：原版水彩使用暖米棉纸与兰花水彩底片，替换绿底 */
-html[data-paper=watercolor] .welcome-splash{
- background:#faf6ea;color:#203c2f;isolation:isolate;
-}
+/* 水彩开屏使用纯暖米色，兰花底片仅在进入页面后显示。 */
+html[data-paper=watercolor] .welcome-splash,
 html[data-paper=watercolor] .welcome-splash::backdrop{background:#faf6ea}
-html[data-paper=watercolor] .welcome-splash::before,
-html[data-paper=watercolor] .welcome-splash::after{
- content:"";position:fixed;top:0;bottom:0;left:0;width:50%;max-width:50vh;pointer-events:none;z-index:-1;opacity:.55;
- background:url('/orchid-paper.webp') left center/auto 100% no-repeat;
- -webkit-mask-image:linear-gradient(to right,black 48%,rgba(0,0,0,.3) 78%,transparent);
- mask-image:linear-gradient(to right,black 48%,rgba(0,0,0,.3) 78%,transparent);
-}
-html[data-paper=watercolor] .welcome-splash::after{
- left:auto;right:0;background-position:right center;
- -webkit-mask-image:linear-gradient(to left,black 48%,rgba(0,0,0,.3) 78%,transparent);
- mask-image:linear-gradient(to left,black 48%,rgba(0,0,0,.3) 78%,transparent);
-}
-@media(max-width:760px),(orientation:portrait){
- html[data-paper=watercolor] .welcome-splash::before,
- html[data-paper=watercolor] .welcome-splash::after{
-  width:100%;max-width:none;height:min(48vw,44%);bottom:auto;
-  background-position:center top;background-size:100% auto;
-  -webkit-mask-image:linear-gradient(to bottom,black 45%,transparent);
-  mask-image:linear-gradient(to bottom,black 45%,transparent);
- }
- html[data-paper=watercolor] .welcome-splash::after{
-  top:auto;bottom:0;background-position:center bottom;
-  -webkit-mask-image:linear-gradient(to top,black 45%,transparent);
-  mask-image:linear-gradient(to top,black 45%,transparent);
- }
-}
+html[data-paper=watercolor] .welcome-splash{color:#203c2f}
 html[data-paper=watercolor] .welcome-content>img{
  filter:drop-shadow(0 14px 24px rgba(52,66,46,.16));
 }
