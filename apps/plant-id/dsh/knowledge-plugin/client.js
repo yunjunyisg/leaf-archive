@@ -31,13 +31,15 @@ window.__ModuleLoader__.load({
 
     const STYLE_ID = "leaf-archive-plant-id-css";
     const BODY_ATTR = "data-dsh-plant-id";
+    const PAPER_ATTR = "data-dsh-plant-paper";
+    const PAPER_KEY = "dsh.plant-id.paper.v1";
     const TOKEN_SOURCE = "leaf-archive-plant-id";
     const VIEW_ID = "plant-id-cards";
 
-    const BOTANICAL_TOKENS = {
-      "--dsw-alias-bg-base": { light: "#f4f7f5", dark: "#0f211b" },
-      "--dsw-alias-bg-layer-1": { light: "#ffffff", dark: "#162d25" },
-      "--dsw-alias-bg-layer-2": { light: "#ecf3ee", dark: "#1d382e" },
+    const PENCIL_TOKENS = {
+      "--dsw-alias-bg-base": { light: "#eef5ef", dark: "#0f211b" },
+      "--dsw-alias-bg-layer-1": { light: "#f9fcf9", dark: "#162d25" },
+      "--dsw-alias-bg-layer-2": { light: "#e5efe7", dark: "#1d382e" },
       "--dsw-alias-bg-layer-3": { light: "#fbfdfb", dark: "#224236" },
       "--dsw-alias-bg-overlay": { light: "#ffffff", dark: "#173027" },
       "--dsw-alias-border-l1": { light: "rgba(23, 76, 55, 0.14)", dark: "rgba(182, 224, 196, 0.14)" },
@@ -47,7 +49,23 @@ window.__ModuleLoader__.load({
       "--dsw-alias-label-secondary": { light: "#52695d", dark: "#a9c5b6" },
       "--dsw-alias-state-success-primary": { light: "#1f6c4c", dark: "#8dd9a4" },
       "--dsw-specific-bubble": { light: "#e4f0d8", dark: "rgba(42, 95, 69, 0.48)" },
-      "--dsw-specific-sidebar-fill": { light: "#edf3ee", dark: "#0c1b16" },
+      "--dsw-specific-sidebar-fill": { light: "#ebf2ec", dark: "#0c1b16" },
+    };
+
+    const WATERCOLOR_TOKENS = {
+      "--dsw-alias-bg-base": { light: "#faf6ea", dark: "#1e1b14" },
+      "--dsw-alias-bg-layer-1": { light: "#fdfaf2", dark: "#27231a" },
+      "--dsw-alias-bg-layer-2": { light: "#f2ebd7", dark: "#312c21" },
+      "--dsw-alias-bg-layer-3": { light: "#fffdf7", dark: "#383226" },
+      "--dsw-alias-bg-overlay": { light: "#fffcf4", dark: "#2a251c" },
+      "--dsw-alias-border-l1": { light: "rgba(104, 93, 62, 0.15)", dark: "rgba(220, 204, 165, 0.16)" },
+      "--dsw-alias-border-l2": { light: "rgba(104, 93, 62, 0.26)", dark: "rgba(220, 204, 165, 0.26)" },
+      "--dsw-alias-brand-primary": { light: "#444e32", dark: "#d2d9a8" },
+      "--dsw-alias-label-primary": { light: "#3a3629", dark: "#f4efe2" },
+      "--dsw-alias-label-secondary": { light: "#6b6350", dark: "#c4baa2" },
+      "--dsw-alias-state-success-primary": { light: "#55683d", dark: "#b9cf8e" },
+      "--dsw-specific-bubble": { light: "#efe9d4", dark: "rgba(88, 92, 58, 0.44)" },
+      "--dsw-specific-sidebar-fill": { light: "#f4eee0", dark: "#181610" },
     };
 
     const CSS = `
@@ -74,6 +92,60 @@ body[${BODY_ATTR}="dark"] {
   --pid-card: #162d25;
   --pid-accent-bg: rgba(39, 86, 63, 0.42);
   --pid-warn: #f09e86;
+}
+body[${BODY_ATTR}][${PAPER_ATTR}="watercolor"] {
+  --pid-ink: #3a3629;
+  --pid-green: #444e32;
+  --pid-green-soft: #eee6cf;
+  --pid-mint: #e7dfc4;
+  --pid-muted: #6f6752;
+  --pid-line: rgba(124, 112, 78, 0.22);
+  --pid-paper: #faf6ea;
+  --pid-card: rgba(255, 252, 244, 0.92);
+  --pid-accent-bg: #f3ecda;
+  --pid-warn: #b56552;
+}
+body[${BODY_ATTR}="dark"][${PAPER_ATTR}="watercolor"] {
+  --pid-ink: #f4efe2;
+  --pid-green: #d2d9a8;
+  --pid-green-soft: rgba(210, 217, 168, 0.16);
+  --pid-mint: #3a3526;
+  --pid-muted: #c4baa2;
+  --pid-line: rgba(220, 204, 165, 0.2);
+  --pid-paper: #1e1b14;
+  --pid-card: rgba(42, 37, 28, 0.92);
+  --pid-accent-bg: rgba(74, 72, 48, 0.46);
+  --pid-warn: #e6a28f;
+}
+.pid-paper-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid var(--pid-line, #d6e2da);
+  gap: 2px;
+}
+body[${BODY_ATTR}="dark"] .pid-paper-toggle {
+  background: rgba(255, 255, 255, 0.06);
+}
+.pid-paper-toggle button {
+  border: none;
+  background: transparent;
+  color: var(--pid-muted, #5b6e63);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.pid-paper-toggle button[aria-pressed="true"] {
+  background: var(--pid-green, #174c37);
+  color: #ffffff;
+}
+body[${BODY_ATTR}="dark"] .pid-paper-toggle button[aria-pressed="true"] {
+  color: #16261d;
 }
 
 /* Gentle typography spacing in chat view when Plant-ID theme is active */
@@ -135,33 +207,43 @@ body[${BODY_ATTR}] [class*="markdown"] li {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 12px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
   margin-bottom: 6px;
-  border-radius: 10px;
-  border: 1px solid rgba(23, 76, 55, 0.22);
-  background: linear-gradient(90deg, rgba(23, 76, 55, 0.08), rgba(222, 237, 182, 0.22));
+  border-radius: 999px;
+  border: 1px solid var(--pid-line, rgba(23, 76, 55, 0.22));
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
   color: var(--dsw-alias-label-primary, #18382d);
   font-size: 12.5px;
+  box-shadow: 0 4px 16px rgba(23, 76, 55, 0.06);
 }
 body[data-dsh-plant-id="dark"] .pid-dock {
-  background: linear-gradient(90deg, rgba(42, 95, 69, 0.35), rgba(25, 58, 45, 0.55));
-  border-color: rgba(151, 217, 167, 0.24);
+  background: rgba(24, 48, 38, 0.72);
+  border-color: var(--pid-line, rgba(151, 217, 167, 0.24));
+}
+body[${BODY_ATTR}][${PAPER_ATTR}="watercolor"] .pid-dock {
+  background: rgba(253, 249, 238, 0.82);
 }
 .pid-dock-left {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 220px;
 }
 .pid-dock-badge {
   flex-shrink: 0;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: #174c37;
-  color: #deedb6;
+  background: var(--pid-green, #174c37);
+  color: #f4f8ef;
   font-size: 11px;
   font-weight: 600;
+}
+body[data-dsh-plant-id="dark"] .pid-dock-badge {
+  color: #16261d;
 }
 .pid-dock-summary {
   min-width: 0;
@@ -171,14 +253,17 @@ body[data-dsh-plant-id="dark"] .pid-dock {
 }
 .pid-dock-btn {
   flex-shrink: 0;
-  border: 1px solid #174c37;
-  background: #174c37;
+  border: 1px solid var(--pid-green, #174c37);
+  background: var(--pid-green, #174c37);
   color: #ffffff;
-  border-radius: 8px;
-  padding: 4px 10px;
+  border-radius: 999px;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+}
+body[data-dsh-plant-id="dark"] .pid-dock-btn {
+  color: #16261d;
 }
 .pid-dock-btn:hover { opacity: 0.9; }
 
@@ -256,25 +341,31 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
 }
 .pid-btn {
   border: 1px solid var(--pid-line, #d6e2da);
-  background: var(--pid-card, #ffffff);
+  background: rgba(255, 255, 255, 0.72);
   color: var(--pid-ink, #18382d);
-  border-radius: 9px;
-  padding: 6px 12px;
-  font-size: 13px;
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+}
+body[data-dsh-plant-id="dark"] .pid-btn {
+  background: rgba(255, 255, 255, 0.08);
 }
 .pid-btn:hover:not(:disabled) {
   border-color: var(--pid-green, #174c37);
 }
 .pid-btn:disabled { opacity: 0.45; cursor: default; }
 .pid-btn-primary {
-  background: #174c37;
-  border-color: #174c37;
+  background: var(--pid-green, #174c37);
+  border-color: var(--pid-green, #174c37);
   color: #ffffff;
 }
+body[data-dsh-plant-id="dark"] .pid-btn-primary {
+  color: #16261d;
+}
 .pid-btn-primary:hover:not(:disabled) {
-  background: #1f6449;
+  opacity: 0.92;
 }
 
 .pid-result-card {
@@ -530,13 +621,14 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
   background: var(--pid-green-soft, #e7f0d7);
 }
 
-/* Modal drawer for per-message inspection */
+/* Modal drawer for per-message inspection (frosted glass matches web v1.0.57) */
 .pid-modal-scrim {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: rgba(15, 33, 27, 0.56);
-  backdrop-filter: blur(4px);
+  background: rgba(18, 40, 31, 0.28);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -548,12 +640,22 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
   overflow-y: auto;
   overflow-x: hidden;
   box-sizing: border-box;
-  border-radius: 18px;
-  background: var(--pid-paper, #f4f7f5);
+  border-radius: 22px;
+  background: rgba(250, 253, 249, 0.84);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  backdrop-filter: blur(18px) saturate(135%);
   color: var(--pid-ink, #18382d);
-  border: 1px solid var(--pid-line, #d6e2da);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 24px 64px rgba(18, 42, 31, 0.22);
   padding: 18px;
+}
+body[data-dsh-plant-id="dark"] .pid-modal-panel {
+  background: rgba(22, 42, 34, 0.86);
+  border-color: rgba(182, 224, 196, 0.2);
+}
+body[${BODY_ATTR}][${PAPER_ATTR}="watercolor"] .pid-modal-panel {
+  background: rgba(253, 249, 238, 0.86);
+  border-color: rgba(255, 252, 244, 0.76);
 }
 `;
 
@@ -1121,11 +1223,45 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
         const sessions = getService(ctx, "sessions");
         const uiConversation = getService(ctx, "uiConversation");
 
-        // Per-session theme overrides (only enabled for 识植助手 sessions or manually toggled)
+        // Per-session theme overrides + dual paper style (pencil / watercolor)
         const manualOverride = new Map();
         const themeListeners = new Set();
         let activeReleaseTokens = null;
         let currentSkinState = false;
+        let paperStyle = "pencil";
+        try {
+          if (typeof localStorage !== "undefined" && localStorage.getItem(PAPER_KEY) === "watercolor") {
+            paperStyle = "watercolor";
+          }
+        } catch {}
+
+        function tokensForPaper(style) {
+          return style === "watercolor" ? WATERCOLOR_TOKENS : PENCIL_TOKENS;
+        }
+
+        function setPaperStyle(nextStyle) {
+          paperStyle = nextStyle === "watercolor" ? "watercolor" : "pencil";
+          try {
+            if (typeof localStorage !== "undefined") localStorage.setItem(PAPER_KEY, paperStyle);
+          } catch {}
+          if (currentSkinState) {
+            if (typeof activeReleaseTokens === "function") {
+              try { activeReleaseTokens(); } catch {}
+              activeReleaseTokens = null;
+            }
+            if (theme && typeof theme.overrideTokens === "function") {
+              try {
+                activeReleaseTokens = theme.overrideTokens(TOKEN_SOURCE, tokensForPaper(paperStyle));
+              } catch {
+                activeReleaseTokens = null;
+              }
+            }
+            if (typeof document !== "undefined") {
+              document.body.setAttribute(PAPER_ATTR, paperStyle);
+            }
+          }
+          notifyThemeListeners();
+        }
 
         function schemeOf() {
           try {
@@ -1141,12 +1277,13 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
           if (enabled) {
             if (!activeReleaseTokens && theme && typeof theme.overrideTokens === "function") {
               try {
-                activeReleaseTokens = theme.overrideTokens(TOKEN_SOURCE, BOTANICAL_TOKENS);
+                activeReleaseTokens = theme.overrideTokens(TOKEN_SOURCE, tokensForPaper(paperStyle));
               } catch {
                 activeReleaseTokens = null;
               }
             }
             document.body.setAttribute(BODY_ATTR, schemeOf());
+            document.body.setAttribute(PAPER_ATTR, paperStyle);
             currentSkinState = true;
           } else {
             if (typeof activeReleaseTokens === "function") {
@@ -1156,6 +1293,7 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
               activeReleaseTokens = null;
             }
             document.body.removeAttribute(BODY_ATTR);
+            document.body.removeAttribute(PAPER_ATTR);
             currentSkinState = false;
           }
         }
@@ -1347,6 +1485,12 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
           const { openView, completeViewRequest, viewRequest, inputActions } = props || {};
           const turns = useSessionTurns(sessionId);
           const [selectedIdx, setSelectedIdx] = React.useState(-1);
+          const [, bumpPaper] = React.useState(0);
+          React.useEffect(() => {
+            const fn = () => bumpPaper((n) => n + 1);
+            themeListeners.add(fn);
+            return () => themeListeners.delete(fn);
+          }, []);
 
           React.useEffect(() => {
             setSkin(true);
@@ -1399,12 +1543,34 @@ body[data-dsh-plant-id="dark"] .pid-msg-btn {
                     "div",
                     null,
                     h("h1", { className: "pid-brand-title" }, "识植助手 · 结构化识别卡片"),
-                    h("p", { className: "pid-brand-sub" }, "WFO 全球名录 × MCP v1.3 公开资料核对（DSH 原生界面版）")
+                    h("p", { className: "pid-brand-sub" }, "WFO 全球名录 × MCP v1.4 公开资料核对（彩铅／水彩双风格）")
                   )
                 ),
                 h(
                   "div",
                   { className: "pid-actions-row" },
+                  h(
+                    "div",
+                    { className: "pid-paper-toggle", role: "group", "aria-label": "界面风格切换" },
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        "aria-pressed": paperStyle === "pencil",
+                        onClick: () => setPaperStyle("pencil"),
+                      },
+                      "彩铅"
+                    ),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        "aria-pressed": paperStyle === "watercolor",
+                        onClick: () => setPaperStyle("watercolor"),
+                      },
+                      "水彩"
+                    )
+                  ),
                   turns.length > 1 &&
                     h(
                       "div",

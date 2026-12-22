@@ -430,7 +430,7 @@ test('other plants use exact Chinese and international source results, reusable 
 test('dsh knowledge-plugin ships a valid client UI bundle and registers slots cleanly',async()=>{
  const dir=new URL('../dsh/knowledge-plugin/',import.meta.url);
  const pkg=JSON.parse(await readFile(new URL('./package.json',dir),'utf8'));
- assert.equal(pkg.version,'1.3.0');
+ assert.equal(pkg.version,'1.4.0');
  assert.equal(pkg.exports['./client'],'./client.js');
  assert.ok(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-slots'));
  const patch=await readFile(new URL('./cordis.patch.yml',dir),'utf8');

@@ -2,6 +2,11 @@
 
 Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。接手时先核对工作区及远端提交，再根据这里的记录确认还需要验证什么。需要讨论背景时，在有访问权限的一端查看同名会话。
 
+## 2026-12-22 · dsh-plugin-v1.4.0
+
+- 将 `@leaf-archive/dsh-plant-knowledge` 插件（`apps/plant-id/dsh/knowledge-plugin/`）升级至 `v1.4.0`：新增「彩铅图鉴 / 原版水彩」双风格主题切换（`dsh.plant-id.paper.v1`）、统一圆角胶囊按钮与磨砂玻璃弹窗、优化底部摘要条防挤压；更新 `system-prompt.txt` 明确禁止形态描述中英夹杂（如 `stalks`），补充品种线索边界与多来源展示要求。
+- 同步更新 `apps/plant-id/test/dsh.mjs` 版本断言，`node --test apps/plant-id/test/dsh.mjs` 11 项全部通过。已打包 `C:\Users\lenovo\Desktop\更新补丁\DSH与MCP插件\plant-id-mcp-v1.4.0.tar.gz`（SHA-256 `a32f095dc543b687ca8e91899aa50a3e0b537ae6223cdd9db09fb613c5363727`，同步副本至 `Downloads`）并原地更新本机 `C:\Users\lenovo\.dsh\profiles\desktop\node_modules\@leaf-archive\dsh-plant-knowledge` 及 `package.json` 引用，重启 DSH 桌面端即可生效。
+
 ## 2026-12-22 · opening-20261222
 
 - 识植助手新增纯色开屏动画（`apps/plant-id/public/opening.js`、`apps/plant-id/public/opening-pencil.webp`、`apps/plant-id/public/theme-polish.css`、`apps/plant-id/public/index.html`、`apps/plant-id/public-pages.mjs`）：彩铅版采用纯绿底 `#edf6ed` 与独立 `640×640` 高清茅膏菜原图（取消入场模糊），水彩版采用纯暖米色 `#faf6ea` 与 `plant-88.webp`；搭配取景框收拢、露珠闪烁与进度条，2.85 秒后自动进入识别首页，点击「跳过」可直接关闭。

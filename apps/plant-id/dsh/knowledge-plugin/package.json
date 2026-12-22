@@ -1,6 +1,6 @@
 {
   "name": "@leaf-archive/dsh-plant-knowledge",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "type": "module",
   "description": "识植助手对话模式、原生 DSH 识别卡片界面、植物学主题与公开资料 MCP 插件",
