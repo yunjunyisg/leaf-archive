@@ -6,6 +6,8 @@ export function createPublicPages({ materials, references, hash }) {
   const files = new Map([
     ['', ['index.html', 'text/html; charset=utf-8']],
     ['compat.js', ['compat.js', 'text/javascript; charset=utf-8']],
+    ['opening.js', ['opening.js', 'text/javascript; charset=utf-8']],
+    ['opening-pencil.webp', ['opening-pencil.webp', 'image/webp']],
     ['botanical-art.js', ['botanical-art.js', 'text/javascript; charset=utf-8']],
     ['nav-shell.js', ['nav-shell.js', 'text/javascript; charset=utf-8']],
     ['auth.js', ['auth.js', 'text/javascript; charset=utf-8']],

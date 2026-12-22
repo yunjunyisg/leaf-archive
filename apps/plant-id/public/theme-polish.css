@@ -2,6 +2,49 @@
 
 
 
+/* 开屏使用纯色底，仅植物和取景框参与对焦。 */
+#id-opening {
+ --opening-bg:#edf6ed; --opening-ink:#1c503b; --focus-ink:#658f76; --dew-ink:#b44c3d;
+}
+html[data-paper=watercolor] #id-opening {
+ --opening-bg:#faf6ea; --opening-ink:#444e32; --focus-ink:#938860; --dew-ink:#b56552;
+}
+body.id-app #id-opening[open] {
+ position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none;
+ display:grid; place-content:center; justify-items:center; padding:0; margin:0;
+ border:none; border-radius:0; box-shadow:none; overflow:hidden;
+ color:var(--opening-ink); background:var(--opening-bg);
+ -webkit-backdrop-filter:none; backdrop-filter:none;
+ animation:id-opening-exit .33s ease 2.52s forwards;
+}
+body.id-app #id-opening::backdrop {
+ background:transparent; -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+body.id-app #id-opening button {
+ position:absolute; right:22px; top:calc(19px + env(safe-area-inset-top,0px));
+ color:inherit; background:transparent; font-weight:400; line-height:1.5;
+ font-size:12px; min-height:32px; padding:6px 15px; border-radius:32px;
+ border:1px solid #658f7652; box-shadow:none;
+}
+#id-opening .opening-art {position:relative;width:min(244px,72vw,53vh);aspect-ratio:1}
+#id-opening img,#id-opening svg {position:absolute;inset:0;width:100%;height:100%;object-fit:contain;overflow:visible}
+#id-opening img {animation:id-opening-in .74s ease-out both}
+html[data-paper=watercolor] #id-opening img {animation-name:id-opening-wash}
+#id-opening .opening-focus {transform-origin:center;animation:id-focus .92s ease-out .08s both}
+#id-opening g path {animation:id-dew .75s ease .6s both}
+#id-opening g path:nth-child(2) {animation-delay:.795s}
+#id-opening g path:last-child {animation-delay:.99s}
+#id-opening strong {font:600 35px/1.5 STKaiti,KaiTi,"Songti SC",serif;letter-spacing:.21em;padding-left:.21em;margin:22px 0 2px;animation:id-title .56s ease-out .73s both}
+#id-opening small {font:12px/1.6 Georgia,serif;letter-spacing:.24em;padding-left:.24em;color:var(--focus-ink);animation:id-title .56s ease-out .895s both}
+#id-opening i {position:absolute;bottom:15px;left:calc(50% - 47px);width:94px;height:3px;background:var(--focus-ink);transform-origin:left;border-radius:3px;animation:id-track 2.85s linear both}
+@keyframes id-track {from{transform:scaleX(0)}}
+@keyframes id-opening-in {from{opacity:0}}
+@keyframes id-opening-wash {from{opacity:0;filter:blur(6px)}}
+@keyframes id-focus {from{opacity:0;transform:scale(1.22)}76%{opacity:1;transform:scale(.96)}to{transform:scale(1)}}
+@keyframes id-dew {from{opacity:0}44%{opacity:1}72%{opacity:.25}to{opacity:.95}}
+@keyframes id-title {from{opacity:0;transform:translateY(10px)}}
+@keyframes id-opening-exit {to{opacity:0}}
+
 /* 2. 电脑端所有对话框的真正磨砂玻璃质感 */
 body.id-app dialog::backdrop{
  background:rgba(18,40,31,.22);

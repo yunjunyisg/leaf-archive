@@ -2,6 +2,13 @@
 
 Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。接手时先核对工作区及远端提交，再根据这里的记录确认还需要验证什么。需要讨论背景时，在有访问权限的一端查看同名会话。
 
+## 2026-12-22 · opening-20261222
+
+- 识植助手新增纯色开屏动画（`apps/plant-id/public/opening.js`、`apps/plant-id/public/opening-pencil.webp`、`apps/plant-id/public/theme-polish.css`、`apps/plant-id/public/index.html`、`apps/plant-id/public-pages.mjs`）：彩铅版采用纯绿底 `#edf6ed` 与独立 `640×640` 高清茅膏菜原图（取消入场模糊），水彩版采用纯暖米色 `#faf6ea` 与 `plant-88.webp`；搭配取景框收拢、露珠闪烁与进度条，2.85 秒后自动进入识别首页，点击「跳过」可直接关闭。
+- 开屏仅在识别首页首次进入时播放，历史页、会话页、刷新、后退、站内返回（非 `/plant-id/apps`）及 `prefers-reduced-motion` 均不启动。
+- 验证：新增 `apps/plant-id/test/opening.mjs` 2 项通过，`test/app.mjs` 与 `test/accounts-and-history.mjs` 35 项通过；Edge 在 390（彩铅）和 1440（水彩）宽度验证背景色、原图尺寸、跳过/自动进入与返回不重播全部通过。
+- 桌面更新包：`plant-id-opening-20261222.tar.gz`（SHA-256 `b83bfdeba696cc70f2dcba3d4f36383a95bfd538e478d76abe94cb072215809a`，105 项摘要校验通过），旧 `plant-id-ratio-20261218.tar.gz` 已移入回收站，已生成 `识植开屏-安装命令.txt`。线上服务器尚未安装部署（待确认 SSH 公钥或通过宝塔终端安装）。
+
 ## 2026-12-22 · detail-20261222
 
 - 植藏收藏、分类树与地图共用档案弹窗。每次打开默认简洁信息，详细信息按体系列出有值的分类层级与共享译名。同一档案后台更新时保留当前视图。
