@@ -27,7 +27,6 @@
  setTimeout(updateAppControls,500);
  setTimeout(updateAppControls,1500);
  document.addEventListener('click',event=>{const t=event.target;if(installed()&&t&&t.closest&&t.closest('#installApp')){event.preventDefault();event.stopImmediatePropagation();updateAppControls()}},true);
- document.addEventListener('click',event=>{const t=event.target;if(t&&t.closest&&t.closest('a.brand,[data-leaf-refresh]')){event.preventDefault();location.reload()}});
  const sidebar=document.querySelector('.sidebar');if(sidebar&&!sidebar.querySelector('a[href="/account"]')){const link=document.createElement('a');link.className='nav';link.href='/account';link.textContent='◉ 我的';const install=sidebar.querySelector('#installApp');if(install)install.before(link);else sidebar.append(link)}
  for(const id of ['statPrice','statFamilies']){const node=document.getElementById(id);if(node&&node.parentElement)node.parentElement.hidden=true}
  const stats=document.querySelector('.stats');if(stats)stats.style.gridTemplateColumns='repeat(2,minmax(0,1fr))';

@@ -3,7 +3,7 @@ import {createTaxonomyEditor} from '/taxonomy-editor.js';
 import {readPhotoDate} from '/photo-date.js';
 import {choicePanelLayout} from '/choice-layout.js';
 import {locationLabel,precisionLabels} from '/geography.js';
-import {ranks,rankInfo,childRanks,referenceRank,plantPath,pathKey,buildTree,taxonomySuggestions,taxonomySystems,taxonomySystem,systemRanks,partLabel,bilingualNames,validPath,syncFlatClassification,sameTaxon} from '/taxonomy.js';
+import {rankInfo,childRanks,referenceRank,plantPath,pathKey,buildTree,taxonomySuggestions,taxonomySystems,taxonomySystem,partLabel,bilingualNames,validPath,syncFlatClassification,sameTaxon} from '/taxonomy.js';
 import {plantsForPaper,pickBotanicalArt} from '/welcome-plants.js';
 import {createArchiveShell,syncStyleArt} from '/paper-shell.js';
 function greetingPeriod(){
@@ -25,12 +25,16 @@ function companionshipLabel(p,date){
  return p.logs?.length?p.logs.length+' 条生长记录':'静静生长中';
 }
 (()=>{
- const splash=document.querySelector('#welcomeSplash');if(!splash?.showModal)return;
- if(document.body.dataset.page==='origins'||document.body.dataset.page==='classification')return;
- try{if(sessionStorage.getItem('leaf-welcome-seen')==='1')return}catch{}
+ const splash=document.querySelector('#welcomeSplash');
+ try{if(sessionStorage.getItem('leaf-welcome-seen')==='1')return;sessionStorage.setItem('leaf-welcome-seen','1')}catch{}
+ if(!splash?.showModal||document.body.dataset.page==='origins'||document.body.dataset.page==='classification')return;
+ const navigation=window.performance?.getEntriesByType?.('navigation')[0];
+ if(new URL(location.href).searchParams.get('from')==='account'||['back_forward','reload'].includes(navigation?.type))return;
+ const previous=document.referrer?new URL(document.referrer):null;
+ if(previous?.origin===location.origin&&['/account','/classification','/origins','/collection'].includes(previous.pathname))return;
  const button=document.querySelector('#enterGarden'),plant=document.querySelector('#welcomePlant');let closing=false,autoTimer,fallbackTimer;
  const list=plantsForPaper();const chosen=list[Math.floor(Math.random()*list.length)];plant.dataset.artSeed='splash-'+Math.random();plant.alt=chosen.alt;plant.src=chosen.src;
- function dismiss(){if(closing)return;closing=true;try{sessionStorage.setItem('leaf-welcome-seen','1')}catch{}clearTimeout(autoTimer);clearTimeout(fallbackTimer);splash.classList.add('welcome-leaving');const finish=()=>{splash.close();document.querySelector('#search')?.focus({preventScroll:true})};if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();else setTimeout(finish,320)}
+ function dismiss(){if(closing)return;closing=true;clearTimeout(autoTimer);clearTimeout(fallbackTimer);splash.classList.add('welcome-leaving');const finish=()=>{splash.close();document.querySelector('#search')?.focus({preventScroll:true})};if(matchMedia('(prefers-reduced-motion: reduce)').matches)finish();else setTimeout(finish,320)}
  function schedule(){if(autoTimer||closing)return;splash.classList.add('welcome-ready');clearTimeout(fallbackTimer);autoTimer=setTimeout(dismiss,matchMedia('(prefers-reduced-motion: reduce)').matches?600:1200)}
  splash.showModal();button.onclick=dismiss;splash.addEventListener('cancel',event=>{event.preventDefault();dismiss()});plant.addEventListener('load',schedule,{once:true});plant.addEventListener('error',()=>{const fallback=plantsForPaper()[0];if(plant.getAttribute('src')!==fallback.src){plant.src=fallback.src;plant.alt=fallback.alt}else dismiss()},{once:false});fallbackTimer=setTimeout(dismiss,2500);if(plant.complete){if(plant.naturalWidth)schedule();else dismiss()}
 })();
@@ -273,12 +277,63 @@ function renderPhotos(){
 function openEditor(p=null,taxonomySystemKey=selectedTaxonomySystem){if(!authState?.user){toast('请先登录，再建立自己的植物档案');return;}editingRevision=p?._revision||'legacy';editing=p?.demo?null:p?.id||null;$('#plantForm').reset();$('#formError').textContent='';$('#uploadStatus').textContent='';$('#editorTitle').textContent=editing?'编辑植物档案':p?.demo?'用此示例新建档案':'新增植物';for(const f of fields)$('#plantForm').elements[f].value=(f==='identification'?(p?.[f]||'species'):p?.[f])??(f==='identification'?'species':f==='status'?'生长中':f==='date'?today():'');if(!p){let n=records.length+1;while(records.some(x=>x.number==='PL-'+String(n).padStart(3,'0')))n++;$('#plantForm').elements.number.value='PL-'+String(n).padStart(3,'0')}updateIdentification();photoDraft=[...(p?.photos||[])];logDraft=[...(p?.logs||[])];photoDateDraft={...(p?.photoDates||{})};photoCaptureDraft={};originDraft=p?.originLocation?structuredClone(p.originLocation):null;renderOriginDraft();renderPhotos();ensureTaxonomyEditor().open(p,taxonomySystemKey);modal('editor')}
 $('#photos').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(photoDraft.length+files.length>12){$('#uploadStatus').textContent='每份档案最多添加 12 张照片。';return}uploading=true;$('#savePlant').disabled=true;$('#photos').disabled=true;for(let i=0;i<files.length;i++){const file=files[i];$('#uploadStatus').textContent='正在导入 '+(i+1)+' / '+files.length+' 张照片…';try{if(file.size>20*1024*1024)throw new Error('图片超过 20 MB：'+file.name);const captureDate=await readPhotoDate(file);const f=new FormData();f.append('file',file);const d=await api('/api/images',{method:'POST',body:f});photoDraft.push(d.url);photoCaptureDraft[d.url]=captureDate?'拍摄日期：'+captureDate:'未读取到拍摄日期，可手动填写';if(captureDate)photoDateDraft[d.url]=captureDate;renderPhotos()}catch(err){$('#uploadStatus').textContent=err.message;break}}uploading=false;$('#savePlant').disabled=false;$('#photos').disabled=false;if(photoDraft.length&&$('#uploadStatus').textContent.startsWith('正在'))$('#uploadStatus').textContent='照片已导入，保存档案后完成。'};
 $('#plantForm').onsubmit=async e=>{e.preventDefault();if(uploading)return;const form=$('#plantForm');const p=Object.fromEntries(fields.map(f=>[f,form.elements[f].value]));p.taxonomyDetached=Boolean(records.find(r=>r.id===editing)?.taxonomyDetached)&&![...taxonomyFields.filter(f=>f!=='identification'),'family','genus'].some(f=>p[f]?.trim());if(['unresolved','hybrid'].includes(p.identification)){p.variety='';p.form='';p.infraspecific=''}else if(['aff','cf'].includes(p.identification)){p.variety='';p.form=''}else p.infraspecific='';try{p.taxonomyPaths=taxonomyEditor.getPaths();Object.assign(p,syncFlatClassification(p));p.taxonomyDetached=false}catch(error){$('#formError').textContent=error.message;return}p.photos=photoDraft;p.logs=logDraft;p.photoDates=photoDateDraft;p.originLocation=originDraft;$('#savePlant').disabled=true;$('#savePlant').textContent='正在保存…';try{const saved=await api('/api/plants'+(editing?'/'+editing:''),{method:editing?'PUT':'POST',headers:{'Content-Type':'application/json',...(editing?{'If-Match':'"'+editingRevision+'"'}:{})},body:JSON.stringify(p)});if(editing)records=records.map(x=>x.id===editing?saved:x);else records.unshift(saved);$('#demo').checked=false;autoDemo=false;classification=null;$('#search').value='';$('#locationFilter').value='';tab='all';$$('[data-tab]').forEach(b=>b.classList.toggle('selected',b.dataset.tab==='all'));render();close('editor');if($('#detail').open){close('detail');openDetail(saved.id)}toast('植物档案已保存')}catch(err){$('#formError').textContent=err.message}finally{$('#savePlant').disabled=false;$('#savePlant').textContent='保存档案'}};
+
+function detailFields(pairs){
+ const rows=pairs.filter(([,v])=>v!=null&&String(v).trim());
+ return rows.length?'<dl class="detail-fields">'+rows.map(([k,v])=>'<div><dt>'+escape(k)+'</dt><dd>'+escape(String(v))+'</dd></div>').join('')+'</dl>':'';
+}
+function detailPath(p,key){
+ const path=plantPath(p,key);
+ if(!path.length||p.demo)return path;
+ // 仅沿同一体系的完整上级路径取回分类树补录的译名。
+ const prefixes=new Map(path.map((_,i)=>[pathKey(path.slice(0,i+1)),i]));
+ const result=path.slice();
+ for(const taxon of taxa){
+  if(taxonomySystem(taxon.system)!==key)continue;
+  const index=prefixes.get(pathKey(taxon.path));
+  if(index===undefined)continue;
+  const node=taxon.path.at(-1),part=path[index];
+  result[index]={...part,nameZh:node.nameZh||part.nameZh,nameEn:node.nameEn||part.nameEn};
+ }
+ return result;
+}
+function detailInformation(p,pairs){
+ const paths=taxonomySystems.map(({key,label})=>({key,label,path:detailPath(p,key)}));
+ const current=paths.find(s=>s.key===selectedTaxonomySystem&&s.path.length)||paths.find(s=>s.path.length);
+ const core=pairs.filter(([key])=>['收藏编号','购入价格','产地','生长状态','摆放位置','下次养护'].includes(key));
+ for(const node of current?.path||[])if(['family','genus'].includes(node.rank))core.push([rankInfo(node.rank).label,partLabel(node)]);
+ const classification=paths.map(({key,label,path})=>{
+  const title=label+(key==='apg4'&&!p.taxonomyPaths?'（历史录入，未经校对）':'');
+  return '<h3>'+title+'</h3>'+(detailFields(path.map(node=>[rankInfo(node.rank).label,partLabel(node)]))||'<p>暂未归类</p>');
+ }).join('');
+ return '<div class="detail-switch" role="group" aria-label="档案信息">'+
+  '<button type="button" aria-pressed="true" aria-controls="detailBrief">简洁信息</button>'+
+  '<button type="button" aria-pressed="false" aria-controls="detailFull">详细信息</button></div>'+
+  '<section id="detailBrief">'+(detailFields(core)||'<p>暂无基本信息</p>')+'</section>'+
+  '<section id="detailFull" hidden>'+detailFields(pairs)+classification+'</section>';
+}
+function bindDetailInformation(){
+ const buttons=$$('.detail-switch button');
+ for(const button of buttons)button.onclick=()=>{
+  for(const item of buttons){
+   item.setAttribute('aria-pressed',String(item===button));
+   $('#'+item.getAttribute('aria-controls')).hidden=item!==button;
+  }
+ };
+}
 function openDetail(id){
- const p=[...records,...examples].find(x=>x.id===id);if(!p)return;selected=p;
- const pairs=[['收藏编号',p.number],['来源编号',p.sourceNumber],['购入价格',p.price===''?'未填写':'¥ '+money(p.price)],['科',p.family],['属',p.genus],...ranks.filter(r=>!['family','genus','aff','cf','unresolved','hybrid'].includes(r.key)).map(r=>[r.label,p[r.key]]),['种级类别 / 鉴定',rankInfo(p.identification||'species')?.label],['aff. / cf. 名称',p.infraspecific],['购入日期',p.date],['购入来源',p.source],['产地',p.origin],...(p.originLocation?[['地图位置',locationLabel(p.originLocation)],...(p.originLocation.locality?[['小地名',p.originLocation.locality]]:[]),...(p.originLocation.featureType?[['地物类别',p.originLocation.featureType]]:[]),['位置精度',precisionLabels[p.originLocation.precision||'point']]]:[]),['摆放位置',p.location],['生长状态',p.status],['光照需求',p.light],['浇水建议',p.water],['栽培介质',p.substrate],['上次浇水',p.lastWater],['下次养护',p.nextWater]];
+ const p=[...records,...examples].find(x=>x.id===id);if(!p)return;
+ const updating=$('#detail').open&&selected?.id===id;
+ const showFull=updating&&!$('#detailFull')?.hidden;
+ selected=p;
+ const pairs=[['收藏编号',p.number],['来源编号',p.sourceNumber],['购入价格',p.price===''||p.price==null?'':'¥ '+money(p.price)],['购入日期',p.date],['购入来源',p.source],['产地',p.origin],...(p.originLocation?[['地图位置',locationLabel(p.originLocation)],...(p.originLocation.locality?[['小地名',p.originLocation.locality]]:[]),...(p.originLocation.featureType?[['地物类别',p.originLocation.featureType]]:[]),['位置精度',precisionLabels[p.originLocation.precision||'point']]]:[]),['摆放位置',p.location],['生长状态',p.status],['光照需求',p.light],['浇水建议',p.water],['栽培介质',p.substrate],['上次浇水',p.lastWater],['下次养护',p.nextWater]];
  const hasCompare=new Set(growthPhotos(p).map(x=>x.url)).size>=2;
- $('#detailContent').innerHTML='<div class="detail-top">'+(p.photos?.length?'<img class="detail-image upload-preview-image" role="button" tabindex="0" aria-label="放大预览植物照片" id="bigPhoto" src="'+escape(p.photos[0])+'" alt="'+escape(p.name)+'">':'')+'<button class="icon-button detail-close" id="closeDetail" aria-label="关闭">×</button></div><div class="detail-body"><div class="detail-heading"><div><div class="eyebrow">'+(p.demo?'EXAMPLE PROFILE':'PLANT PROFILE')+'</div><h2>'+escape(p.name)+'</h2><div class="latin">'+escape(p.latin)+'</div></div><div class="detail-heading-actions">'+(hasCompare?'<button type="button" class="secondary detail-jump-compare" id="jumpCompare">看看生长对比 ↓</button>':'')+'<button class="primary" id="editDetail">'+(p.demo?'用此示例新建':'编辑档案')+'</button></div></div>'+(p.photos?.length>1?'<div class="gallery">'+p.photos.map(url=>'<button data-photo="'+escape(url)+'" aria-label="查看植物照片"><img src="'+escape(url)+'" alt="'+escape(p.name)+'" loading="lazy" decoding="async"></button>').join('')+'</div>':'')+'<p class="detail-description">'+escape(p.description||'尚未填写简介。')+'</p><dl class="detail-fields">'+pairs.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+escape(v||'未填写')+'</dd></div>').join('')+'</dl>'+(p.originLocation?'<a class="origin-detail-link" href="/origins?plant='+encodeURIComponent(p.id)+(p.demo?'&demo=1':'')+'">在产地地图中查看</a>':'')+'<h3>个体信息</h3><p class="detail-description individual-info">'+escape(p.individualInfo||'尚未填写个体信息。')+'</p>'+(p.notes?'<h3>备注</h3><p class="detail-description">'+escape(p.notes)+'</p>':'')+statusMarkup(p)+growthMarkup(p)+(!p.demo?'<div class="detail-actions"><button class="secondary" id="waterToday">记录今天浇水</button><button class="danger-text" id="deletePlant">删除档案</button></div>':'<p class="detail-description">这是示例档案。点击“用此示例新建”可保存到自己的收藏中。</p>')+'</div>';
- if(!$('#detail').open)modal('detail');$('#closeDetail').onclick=()=>{if(growthBusy){toast('请等待生长记录保存完成');return}close('detail')};$('#editDetail').onclick=()=>openEditor(records.find(x=>x.id===p.id)||p);$('#jumpCompare')?.addEventListener('click',()=>$('#generateComparison')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}));$$('[data-photo]').forEach(b=>b.onclick=()=>$('#bigPhoto').src=b.dataset.photo);
+ $('#detailContent').innerHTML='<div class="detail-top">'+(p.photos?.length?'<img class="detail-image upload-preview-image" role="button" tabindex="0" aria-label="放大预览植物照片" id="bigPhoto" src="'+escape(p.photos[0])+'" alt="'+escape(p.name)+'">':'')+'<button class="icon-button detail-close" id="closeDetail" aria-label="关闭">×</button></div><div class="detail-body"><div class="detail-heading"><div><div class="eyebrow">'+(p.demo?'EXAMPLE PROFILE':'PLANT PROFILE')+'</div><h2>'+escape(p.name)+'</h2><div class="latin">'+escape(p.latin)+'</div></div><div class="detail-heading-actions">'+(hasCompare?'<button type="button" class="secondary detail-jump-compare" id="jumpCompare">看看生长对比 ↓</button>':'')+'<button class="primary" id="editDetail">'+(p.demo?'用此示例新建':'编辑档案')+'</button></div></div>'+(p.photos?.length>1?'<div class="gallery">'+p.photos.map(url=>'<button data-photo="'+escape(url)+'" aria-label="查看植物照片"><img src="'+escape(url)+'" alt="'+escape(p.name)+'" loading="lazy" decoding="async"></button>').join('')+'</div>':'')+(p.description?'<p class="detail-description">'+escape(p.description)+'</p>':'')+detailInformation(p,pairs)+(p.originLocation?'<a class="origin-detail-link" href="/origins?plant='+encodeURIComponent(p.id)+(p.demo?'&demo=1':'')+'">在产地地图中查看</a>':'')+(p.individualInfo?'<h3>个体信息</h3><p class="detail-description individual-info">'+escape(p.individualInfo)+'</p>':'')+(p.notes?'<h3>备注</h3><p class="detail-description">'+escape(p.notes)+'</p>':'')+statusMarkup(p)+growthMarkup(p)+(!p.demo?'<div class="detail-actions"><button class="secondary" id="waterToday">记录今天浇水</button><button class="danger-text" id="deletePlant">删除档案</button></div>':'<p class="detail-description">这是示例档案。点击“用此示例新建”可保存到自己的收藏中。</p>')+'</div>';
+ bindDetailInformation();
+ if(!$('#detail').open)modal('detail');
+ if(showFull)$('#detail .detail-switch [aria-controls="detailFull"]').click();
+ if(!updating){$('#detail').scrollTop=0;$('#detailContent').scrollTop=0;}
+ $('#closeDetail').onclick=()=>{if(growthBusy){toast('请等待生长记录保存完成');return}close('detail')};$('#editDetail').onclick=()=>openEditor(records.find(x=>x.id===p.id)||p);$('#jumpCompare')?.addEventListener('click',()=>$('#generateComparison')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}));$$('[data-photo]').forEach(b=>b.onclick=()=>$('#bigPhoto').src=b.dataset.photo);
  bindGrowth(p);bindStatus(p);if(p.demo)return;
  $('#waterToday').onclick=()=>waterPlantToday(p,{reopenDetail:true});
  $('#deletePlant').onclick=()=>{deleteId=p.id;deleteRevision=p._revision||'legacy';modal('confirm')};
