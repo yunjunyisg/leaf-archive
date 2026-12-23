@@ -2,6 +2,11 @@
 
 Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。接手时先核对工作区及远端提交，再根据这里的记录确认还需要验证什么。需要讨论背景时，在有访问权限的一端查看同名会话。
 
+## 2026-12-23 · footnote-20261223
+
+- 修复识植助手底部免责声明小字（`p.footnote`）与底部备案号（`.site-filing a`）直接裸贴在彩铅底片深色落叶/苔藓区域导致看不清的问题：在 `apps/plant-id/public/theme-polish.css` 中分别为两者添加半透明微磨砂纸签/胶囊底座并加深文字对比度（彩铅与水彩双风格自适应，使用 `display: table; margin: 18px auto 0` 兼容居中）。
+- Edge 本地实拍核验 `1280×760`（彩铅、水彩）与 `390×820`（彩铅）三种场景，底部文字清晰易读；已重新打包 `plant-id-footnote-20261223.tar.gz`（105 项摘要及 LF 换行校验通过，外层 SHA-256 `1a1293470c56c32191df2bfe48c9a21100a870fa94918a788a021889e784ce4a`），并回收被替代的 `plant-id-opening-20261222.tar.gz`。线上服务器待通过宝塔终端安装。
+
 ## 2026-12-22 · dsh-plugin-v1.4.0
 
 - 将 `@leaf-archive/dsh-plant-knowledge` 插件（`apps/plant-id/dsh/knowledge-plugin/`）升级至 `v1.4.0`：新增「彩铅图鉴 / 原版水彩」双风格主题切换（`dsh.plant-id.paper.v1`）、统一圆角胶囊按钮与磨砂玻璃弹窗、优化底部摘要条防挤压；更新 `system-prompt.txt` 明确禁止形态描述中英夹杂（如 `stalks`），补充品种线索边界与多来源展示要求。
