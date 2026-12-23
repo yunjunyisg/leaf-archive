@@ -2,6 +2,12 @@
 
 Codex 和 Antigravity 共用本文件和 GitHub 私有仓库的 `origin/main`。接手时先核对工作区及远端提交，再根据这里的记录确认还需要验证什么。需要讨论背景时，在有访问权限的一端查看同名会话。
 
+## 2026-12-23 · genus-fix-20261223（DSH 插件 v1.4.1）
+
+- 针对用户截图反馈植物问答中模型将 `Sarracenia` 错译为「猪笼草属」并将瓶状／夹状陷阱植物说成最易与 `Drosera`（茅膏菜属）混淆的问题：排查确认本地 `chinese-names.json` 与 `model.mjs` 无误，根因为问答链路 `dsh/ask.mjs`、远程 MCP `dsh/mcp.mjs`、插件 `system-prompt.txt` 与 `persona.txt` 缺少常见食虫植物属名与捕虫结构硬约束。
+- 已在以上四处统一补齐属名与捕虫结构对照（明确 `Sarracenia`＝瓶子草属、`Nepenthes`＝猪笼草属、`Dionaea`＝捕蝇草属、`Drosera`＝茅膏菜属、对比 `Drosera` 时应优先对比 `Drosophyllum`／`Byblis`／`Pinguicula` 等黏液陷阱植物），并在 `dsh/ask.mjs` 返回前新增 `fixCarnivorousGenusTerms()` 兜底修正 `Sarracenia↔猪笼草属` 与 `Nepenthes↔瓶子草属` 明显错译。
+- `apps/plant-id/test/dsh.mjs` 新增回归测试后 12 项全部通过。已打包 `plant-id-genus-fix-20261223.tar.gz`（105 项校验通过，外层 SHA-256 `ff60ba771e2086c5ed41a08cfda14655af1484532dac741258df1725664dcf30`）与 `plant-id-mcp-v1.4.1.tar.gz`（同步更新本机 DSH 插件），回收旧 `footnote` 与 `v1.4.0` 包；线上服务器待安装。
+
 ## 2026-12-23 · footnote-20261223
 
 - 修复识植助手底部免责声明小字（`p.footnote`）与底部备案号（`.site-filing a`）直接裸贴在彩铅底片深色落叶/苔藓区域导致看不清的问题：在 `apps/plant-id/public/theme-polish.css` 中分别为两者添加半透明微磨砂纸签/胶囊底座并加深文字对比度（彩铅与水彩双风格自适应，使用 `display: table; margin: 18px auto 0` 兼容居中）。

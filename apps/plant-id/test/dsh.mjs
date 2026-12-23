@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createPlantId} from '../server.mjs';
 import {askProviderRegistry,compatibleProviderPatch,routeForQuestion} from '../dsh/providers.mjs';
+import {fixCarnivorousGenusTerms} from '../dsh/ask.mjs';
 
 const origin='https://gloriouscarnivorousplants.top';
 async function appFixture(dshAnswer,env={},referenceFetch=async()=>Response.json({results:[]})){
@@ -430,7 +431,7 @@ test('other plants use exact Chinese and international source results, reusable 
 test('dsh knowledge-plugin ships a valid client UI bundle and registers slots cleanly',async()=>{
  const dir=new URL('../dsh/knowledge-plugin/',import.meta.url);
  const pkg=JSON.parse(await readFile(new URL('./package.json',dir),'utf8'));
- assert.equal(pkg.version,'1.4.0');
+ assert.equal(pkg.version,'1.4.1');
  assert.equal(pkg.exports['./client'],'./client.js');
  assert.ok(pkg.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-slots'));
  const patch=await readFile(new URL('./cordis.patch.yml',dir),'utf8');
@@ -527,4 +528,21 @@ test('dsh knowledge-plugin ships a valid client UI bundle and registers slots cl
  assert.match(parsedReal.conclusion,/白色绵毛莲座植株/);
  assert.doesNotMatch(parsedReal.conclusion,/①是头状花序/);
  assert.equal(parsedReal.otherProb,null);
+});
+
+test('carnivorous genus glossary and answer guard prevent Sarracenia/Nepenthes mistranslations',async()=>{
+ assert.equal(
+  fixCarnivorousGenusTerms('最容易混淆的是 Sarracenia（猪笼草属）和 Nepenthes（瓶子草属）'),
+  '最容易混淆的是 Sarracenia（瓶子草属）和 Nepenthes（猪笼草属）'
+ );
+ assert.equal(
+  fixCarnivorousGenusTerms('猪笼草属(Sarracenia)与瓶子草属(Nepenthes)'),
+  '瓶子草属(Sarracenia)与猪笼草属(Nepenthes)'
+ );
+ const pluginPrompt=await readFile(new URL('../dsh/knowledge-plugin/system-prompt.txt',import.meta.url),'utf8');
+ const persona=await readFile(new URL('../persona.txt',import.meta.url),'utf8');
+ assert.match(pluginPrompt,/Sarracenia＝瓶子草属/);
+ assert.match(pluginPrompt,/Nepenthes＝猪笼草属/);
+ assert.match(persona,/Sarracenia 是瓶子草属/);
+ assert.match(persona,/Nepenthes 是猪笼草属/);
 });
